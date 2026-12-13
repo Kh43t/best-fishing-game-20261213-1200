@@ -23,6 +23,10 @@ export function createWorld(seed = null) {
     spotIndex: 0,
     coins: 120,
     upgrades: { rod: 0, reel: 0, line: 0, bait: 0, lantern: 0 },
+    specialBaits: { golden: 0, moon: 0 },  // consumable charges in the tackle box
+    activeBait: null,                      // "golden" | "moon" | null, cycled with Q
+    goldenForced: false,                   // staged shots pin golden hour on
+    floatLabel: null,                      // {text, sub, x, y, until} legendary banner
     combo: 0,
     bestCombo: 0,
     today: [],                // catches: {speciesId, weight, lengthCm, value, zone, hook}
@@ -33,6 +37,7 @@ export function createWorld(seed = null) {
     toast: null,              // {text, until}
     muted: false,
     ambientFish: [],
+    plankton: [],
     bubbles: [],
     ripples: [],
     particles: [],
@@ -74,6 +79,9 @@ export function advancePhase(world, steps = 1) {
     if (world.rng() < 0.35) {
       world.weather = WEATHERS[Math.floor(world.rng() * WEATHERS.length)];
     }
+    if (world.phase === "dawn" || world.phase === "dusk") {
+      toast(world, "Golden hour — catches pay x1.5 while the light lasts", 4);
+    }
   }
   world.phaseClock = 0;
 }
@@ -86,18 +94,42 @@ export function toast(world, text, seconds = 3.2) {
 
 export function seedAmbient(world) {
   const rng = world.rng;
+  // Three parallax layers of background fish: far silhouettes drift
+  // slow and pale, near fish are bigger, faster and fully coloured.
+  // layer 0 = far, 1 = mid, 2 = near; render.js paints in that order.
   world.ambientFish = [];
-  for (let i = 0; i < 9; i++) {
-    const species = SPECIES[Math.floor(rng() * 8)]; // common/uncommon drifters
-    world.ambientFish.push({
-      species,
-      x: 420 + rng() * 800,
-      y: 380 + rng() * 260,
-      size: 34 + rng() * 46,
-      dir: rng() < 0.5 ? 1 : -1,
-      speed: 14 + rng() * 26,
+  const layerSpecs = [
+    { count: 7, size: [22, 38], speed: [7, 14], y: [360, 560] },
+    { count: 6, size: [36, 58], speed: [14, 26], y: [390, 620] },
+    { count: 4, size: [54, 84], speed: [22, 38], y: [440, 650] },
+  ];
+  layerSpecs.forEach((spec, layer) => {
+    for (let i = 0; i < spec.count; i++) {
+      const species = SPECIES[Math.floor(rng() * 8)]; // common/uncommon drifters
+      world.ambientFish.push({
+        species,
+        layer,
+        x: 400 + rng() * 840,
+        y: spec.y[0] + rng() * (spec.y[1] - spec.y[0]),
+        size: spec.size[0] + rng() * (spec.size[1] - spec.size[0]),
+        dir: rng() < 0.5 ? 1 : -1,
+        speed: spec.speed[0] + rng() * (spec.speed[1] - spec.speed[0]),
+        phase: rng() * Math.PI * 2,
+        depth: 0.3 + layer * 0.35,
+      });
+    }
+  });
+  // Plankton motes: tiny glowing drifters that make the water feel
+  // inhabited even where no fish is passing.
+  world.plankton = [];
+  for (let i = 0; i < 42; i++) {
+    world.plankton.push({
+      x: 360 + rng() * 900,
+      y: 320 + rng() * 360,
+      r: 0.9 + rng() * 2.1,
+      drift: 3 + rng() * 9,
       phase: rng() * Math.PI * 2,
-      depth: 0.55 + rng() * 0.45,
+      warm: rng() < 0.4,
     });
   }
   world.clouds = [];
@@ -129,8 +161,16 @@ export function updateAmbient(world, dt) {
     fish.x += fish.dir * fish.speed * dt;
     fish.phase += dt * (2.2 + fish.speed * 0.05);
     if (fish.x > 1300) { fish.x = 1300; fish.dir = -1; }
-    if (fish.x < 390) { fish.x = 390; fish.dir = 1; }
+    const leftEdge = fish.layer === 0 ? 60 : 390; // far fish shelter under the dock
+    if (fish.x < leftEdge) { fish.x = leftEdge; fish.dir = 1; }
     if (rng() < dt * 0.05) fish.dir *= -1;
+  }
+  for (const mote of world.plankton) {
+    mote.x -= mote.drift * dt;
+    mote.y += Math.sin(world.time * 0.7 + mote.phase) * 5 * dt;
+    if (mote.x < 352) { mote.x = 1270; mote.y = 320 + rng() * 360; }
+    if (mote.y < 312) mote.y = 312;
+    if (mote.y > 692) mote.y = 692;
   }
   for (const cloud of world.clouds) {
     cloud.x += cloud.speed * dt * (world.weather === "breezy" ? 2.2 : 1);
@@ -199,6 +239,8 @@ export function saveGame(world) {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       coins: world.coins,
       upgrades: world.upgrades,
+      specialBaits: world.specialBaits,
+      activeBait: world.activeBait,
       records: world.records,
       lifetimeCaught: world.lifetimeCaught,
       bestCombo: world.bestCombo,
@@ -218,6 +260,15 @@ function loadSave(world) {
         const level = data.upgrades[key];
         if (typeof level === "number") world.upgrades[key] = clamp(level, 0, 3);
       }
+    }
+    if (data.specialBaits && typeof data.specialBaits === "object") {
+      for (const key of Object.keys(world.specialBaits)) {
+        const charges = data.specialBaits[key];
+        if (typeof charges === "number") world.specialBaits[key] = clamp(charges, 0, 99);
+      }
+    }
+    if (data.activeBait === "golden" || data.activeBait === "moon") {
+      world.activeBait = world.specialBaits[data.activeBait] > 0 ? data.activeBait : null;
     }
     if (data.records && typeof data.records === "object") world.records = data.records;
     if (typeof data.lifetimeCaught === "number") world.lifetimeCaught = data.lifetimeCaught;

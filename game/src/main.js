@@ -18,7 +18,10 @@ const shotName = new URLSearchParams(window.location.search).get("shot");
 const isShot = SHOT_NAMES.includes(shotName);
 
 const world = createGame(isShot ? 20261213 : null);
-window.__lanternTide = world; // debug/inspection hook for smoke tests
+// Inspection hook for smoke tests, only when explicitly requested.
+if (new URLSearchParams(window.location.search).has("debug")) {
+  window.__lanternTide = world;
+}
 initInput(canvas);
 
 function draw() {

@@ -33,13 +33,39 @@ export function drawFish(ctx, species, x, y, size, dir = 1, wiggle = 0, opts = {
   ctx.closePath();
   ctx.fill();
 
-  // Dorsal fin along the back.
-  ctx.beginPath();
-  ctx.moveTo(-len * 0.28, -hgt * 0.42);
-  ctx.quadraticCurveTo(len * 0.02, -hgt * (0.72 + s.round * 0.18), len * 0.24, -hgt * 0.4);
-  ctx.quadraticCurveTo(len * 0.0, -hgt * 0.3, -len * 0.28, -hgt * 0.42);
-  ctx.closePath();
-  ctx.fill();
+  // Dorsal fin along the back — a tall sail for the Aurora Sailfin,
+  // ribbed and translucent so it glows against the sunset.
+  if (species.sail && !silhouette) {
+    const sailGrad = ctx.createLinearGradient(0, -hgt * 1.25, 0, -hgt * 0.3);
+    sailGrad.addColorStop(0, "rgba(255,158,94,0.92)");
+    sailGrad.addColorStop(0.55, "rgba(215,120,210,0.82)");
+    sailGrad.addColorStop(1, "rgba(127,232,201,0.75)");
+    ctx.fillStyle = sailGrad;
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.34, -hgt * 0.36);
+    ctx.quadraticCurveTo(-len * 0.05, -hgt * 1.28, len * 0.26, -hgt * 0.95);
+    ctx.quadraticCurveTo(len * 0.3, -hgt * 0.55, len * 0.24, -hgt * 0.38);
+    ctx.quadraticCurveTo(-len * 0.05, -hgt * 0.28, -len * 0.34, -hgt * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,240,220,0.55)";
+    ctx.lineWidth = Math.max(1.2, size * 0.014);
+    for (let rib = 0; rib < 5; rib++) {
+      const rx = len * (-0.24 + rib * 0.12);
+      ctx.beginPath();
+      ctx.moveTo(rx, -hgt * 0.36);
+      ctx.quadraticCurveTo(rx + len * 0.04, -hgt * 0.8, rx + len * 0.1, -hgt * (1.02 - rib * 0.05));
+      ctx.stroke();
+    }
+    ctx.fillStyle = fin;
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.28, -hgt * 0.42);
+    ctx.quadraticCurveTo(len * 0.02, -hgt * (0.72 + s.round * 0.18), len * 0.24, -hgt * 0.4);
+    ctx.quadraticCurveTo(len * 0.0, -hgt * 0.3, -len * 0.28, -hgt * 0.42);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // Body — a plump teardrop, nose at +x.
   const grad = ctx.createLinearGradient(0, -hgt / 2, 0, hgt / 2);

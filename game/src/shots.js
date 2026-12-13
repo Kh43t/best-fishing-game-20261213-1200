@@ -12,8 +12,10 @@ function catchEntry(speciesId, weight, lengthCm, value, zone = "reef", hook = "G
   return { speciesId, weight, lengthCm, value, zone, hook };
 }
 
-// Twelve fish, seven species, 18.4 kg, 486 coins — the logbook shot.
+// Thirteen fish, eight species including a gated legendary — the
+// logbook shot. Totals are computed by the panel itself.
 const BIG_HAUL = [
+  catchEntry("aurora", 6.8, 112, 1768, "deep", "PERFECT"),
   catchEntry("snapper", 1.8, 44, 64),
   catchEntry("snapper", 2.1, 47, 74),
   catchEntry("snapper", 1.4, 41, 50),
@@ -46,7 +48,11 @@ function baseWorld(world) {
   world.time = 14.2;
   world.day = 3;
   world.phase = "dusk";
-  world.weather = "clear";
+  world.phaseClock = 18;      // inside golden hour
+  world.goldenForced = true;
+  world.weather = "breezy";   // the weather that calls the Sailfin in
+  world.specialBaits = { golden: 2, moon: 1 };
+  world.activeBait = "golden";
   world.spotIndex = 0;
   world.paused = false;
   world.panel = null;
@@ -57,8 +63,8 @@ function baseWorld(world) {
     progress: 2, match: () => false,
   };
   world.questDone = false;
-  world.records = { snapper: 2.1, perch: 1.2, trevally: 2.6, sardine: 0.4, angelfish: 1.5, grouper: 3.4, mullet: 0.9, tuna: 5.2 };
-  world.lifetimeCaught = 47;
+  world.records = { snapper: 2.1, perch: 1.2, trevally: 2.6, sardine: 0.4, angelfish: 1.5, grouper: 3.4, mullet: 0.9, tuna: 5.2, aurora: 6.8, leviathan: 8.9 };
+  world.lifetimeCaught = 63;
   world.bestCombo = 5;
 }
 
@@ -69,24 +75,28 @@ function stageCover(world) {
   world.today = BIG_HAUL.slice(0, 7);
   world.upgrades = { rod: 1, reel: 1, line: 1, bait: 1, lantern: 1 };
   world.mode = "fight";
-  world.rodBend = 0.78;
-  const leviathan = speciesById("leviathan");
+  world.rodBend = 0.86;
+  const sailfin = speciesById("aurora");
   world.fight = {
-    species: leviathan,
-    specimen: { weight: 5.4, lengthCm: 104, value: 1188 },
+    species: sailfin,
+    specimen: { weight: 6.8, lengthCm: 112, value: 1768 },
     grade: "PERFECT", zone: "deep",
-    distance: 12.4, startDistance: 21,
-    tension: 57, stamina: 0.58,
-    // The hero moment: the leviathan breaching at the end of the line,
-    // backlit by the setting sun, droplets flying.
-    fishX: 935, fishY: SURFACE_Y - 96, fishDir: -1, wiggle: 2.2,
+    distance: 11.8, startDistance: 21,
+    tension: 63, stamina: 0.52,
+    // The hero moment: the gated legendary breaching at the end of
+    // the line in golden hour, sail blazing, droplets flying.
+    fishX: 942, fishY: SURFACE_Y - 80, fishDir: -1, wiggle: 2.2,
     surgeTimer: 9, surge: null, counter: null,
     snapTimer: 0, slackTimer: 0, jumpTimer: 9,
   };
-  burst(world, 935, SURFACE_Y + 4, 46, 105, 86);
-  burst(world, 900, SURFACE_Y + 2, 26, 62, 48);
-  addRipple(world, 935, 1.7);
-  addRipple(world, 890, 1.2);
+  world.floatLabel = {
+    text: "★ LEGENDARY ★", sub: "Aurora Sailfin",
+    x: 942, y: SURFACE_Y - 186, until: world.time + 30,
+  };
+  burst(world, 948, SURFACE_Y + 4, 58, 118, 96);
+  burst(world, 905, SURFACE_Y + 2, 30, 66, 52);
+  addRipple(world, 948, 1.9);
+  addRipple(world, 898, 1.3);
   world.ripples.forEach((r) => { r.born = world.time - 0.45; });
 }
 
@@ -104,7 +114,7 @@ function stageFight(world) {
     specimen: { weight: 6.4, lengthCm: 96, value: 397 },
     grade: "Good", zone: "deep",
     distance: 14.2, startDistance: 24,
-    tension: 84, stamina: 0.45,
+    tension: 89, stamina: 0.45,
     fishX: 838, fishY: SURFACE_Y + 96, fishDir: 1, wiggle: 4.1,
     surgeTimer: 9,
     surge: { kind: "dartL", until: world.time + 5 },

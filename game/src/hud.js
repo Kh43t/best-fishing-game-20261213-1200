@@ -5,7 +5,7 @@
 
 import {
   VIEW, SURFACE_Y, SPOTS, PHASE_LABEL, WEATHER_LABEL, BAIT_NAMES,
-  RARITY, clamp,
+  RARITY, clamp, isGoldenHour, specialBaitById,
 } from "./config.js";
 import { drawFish } from "./fishart.js";
 
@@ -40,6 +40,7 @@ export function drawHud(ctx, world) {
   if (world.mode === "title") return;
   drawTopBar(ctx, world);
   drawQuestLine(ctx, world);
+  drawFloatLabel(ctx, world);
   drawHints(ctx, world);
   if (world.mode === "charge") drawPowerMeter(ctx, world);
   if (world.mode === "bite") drawBitePrompt(ctx, world);
@@ -69,9 +70,24 @@ function drawTopBar(ctx, world) {
   text(ctx, `Day ${world.day} · ${PHASE_LABEL[world.phase]} · ${WEATHER_LABEL[world.weather]}`,
     536, 35, 19, "#ffe9c4", "center");
 
-  // Bait equipped.
-  pill(ctx, 698, 14, 162, 40);
-  text(ctx, `Bait: ${BAIT_NAMES[world.upgrades.bait]}`, 779, 35, 17, "#c8f0d8", "center");
+  // Bait equipped — a special bait on the hook outshines the plain one.
+  const special = specialBaitById(world.activeBait);
+  if (special && (world.specialBaits[special.id] ?? 0) > 0) {
+    pill(ctx, 698, 14, 162, 40, "rgba(120,80,10,0.88)");
+    text(ctx, `◆ ${special.name} x${world.specialBaits[special.id]}`,
+      779, 35, 15.5, "#ffd166", "center");
+  } else {
+    pill(ctx, 698, 14, 162, 40);
+    text(ctx, `Bait: ${BAIT_NAMES[world.upgrades.bait]}`, 779, 35, 17, "#c8f0d8", "center");
+  }
+
+  // Golden hour banner under the quest line, clear of the angler,
+  // the meters and the crab patrolling the sand below.
+  if (isGoldenHour(world)) {
+    const glow = 0.8 + Math.sin(world.time * 3.4) * 0.13;
+    pill(ctx, 16, 142, 252, 30, `rgba(150,92,12,${glow})`);
+    text(ctx, "☀ GOLDEN HOUR · pay x1.5", 142, 158, 15, "#fff3d0", "center", 900);
+  }
 
   // Combo flame.
   if (world.combo >= 2) {
@@ -91,6 +107,27 @@ function drawTopBar(ctx, world) {
   text(ctx, "LANTERN TIDE", 1064, 30, 21, "#ffd98a", "center");
 }
 
+// The legendary banner: a gold-rimmed nameplate floating over the fish
+// while it breaches, so the moment reads even in a thumbnail.
+function drawFloatLabel(ctx, world) {
+  const label = world.floatLabel;
+  if (!label || world.time > label.until) return;
+  const remain = label.until - world.time;
+  const bob = Math.sin(world.time * 2.6) * 4;
+  ctx.save();
+  ctx.globalAlpha = clamp(remain / 0.5, 0, 1);
+  const w = 300;
+  const x = clamp(label.x - w / 2, 360, VIEW.width - w - 12);
+  const y = label.y + bob;
+  pill(ctx, x, y - 30, w, 58, "rgba(46,30,6,0.88)");
+  ctx.strokeStyle = "rgba(255,209,102,0.95)";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.roundRect(x, y - 30, w, 58, 29); ctx.stroke();
+  text(ctx, label.text, x + w / 2, y - 11, 21, "#ffd166", "center", 900);
+  text(ctx, label.sub, x + w / 2, y + 14, 19, "#fff6e0", "center", 800);
+  ctx.restore();
+}
+
 function drawQuestLine(ctx, world) {
   if (!world.quest) return;
   const label = world.questDone
@@ -105,7 +142,7 @@ function drawQuestLine(ctx, world) {
 function drawHints(ctx, world) {
   if (world.panel) return;
   const hints = {
-    aim: "Mouse aim · hold SPACE / click to charge · L logbook · B shop",
+    aim: "Mouse aim · hold SPACE to charge · Q special bait · L logbook · B shop",
     charge: "Release in the green sweet spot!",
     cast: "…",
     wait: "Wait for the bite — striking early scares the fish",
@@ -226,28 +263,46 @@ function drawCaughtCard(ctx, world) {
   const card = world.caughtCard;
   const species = card.species;
   const w = 470;
-  const h = 300;
+  const h = 332;
   const x = (VIEW.width - w) / 2 + 190;
-  const y = 150;
+  const y = 138;
   ctx.fillStyle = "rgba(10,28,46,0.92)";
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.fill();
   ctx.strokeStyle = RARITY[species.rarity].color;
   ctx.lineWidth = 3.5;
   ctx.stroke();
 
-  text(ctx, card.hook === "PERFECT" ? "PERFECT CATCH!" : "CAUGHT!", x + w / 2, y + 36,
+  text(ctx, card.hook === "PERFECT" ? "PERFECT CATCH!" : "CAUGHT!", x + w / 2, y + 34,
     30, "#ffd166", "center", 900);
+  if (card.isRecord) {
+    // A ribbon across the card corner: this one beat your best ever.
+    ctx.save();
+    ctx.translate(x + w - 86, y + 30);
+    ctx.rotate(0.32);
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath(); ctx.roundRect(-92, -16, 184, 32, 8); ctx.fill();
+    text(ctx, "♛ NEW RECORD!", 0, 1, 19, "#5c3d08", "center", 900);
+    ctx.restore();
+  }
   drawFish(ctx, species, x + w / 2, y + 104, 150, 1, world.time * 6, { mouthOpen: 0.4 });
   text(ctx, species.name, x + w / 2, y + 168, 30, "#ffffff", "center", 900);
-  text(ctx, `${RARITY[species.rarity].label} · ${card.weight.toFixed(1)} kg · ${card.lengthCm} cm`,
-    x + w / 2, y + 202, 20, RARITY[species.rarity].color, "center");
+  const stars = "★".repeat(species.rarity + 1) + "☆".repeat(4 - species.rarity);
+  text(ctx, `${stars}  ${RARITY[species.rarity].label}`,
+    x + w / 2, y + 198, 20, RARITY[species.rarity].color, "center", 900);
+  text(ctx, `${card.weight.toFixed(1)} kg · ${card.lengthCm} cm · ${card.zone} water`,
+    x + w / 2, y + 226, 19, "#dff2ff", "center");
   const extras = [];
   if (card.combo > 1) extras.push(`combo x${card.combo}`);
   if (card.hookMult > 1) extras.push("perfect x1.5");
-  if (card.isRecord) extras.push("NEW RECORD!");
+  if (card.goldenMult > 1) extras.push("golden hour x1.5");
+  if (card.bait) extras.push(specialBaitById(card.bait)?.name ?? "special bait");
   text(ctx, `Worth ${card.value} coins${extras.length ? "  (" + extras.join(" · ") + ")" : ""}`,
-    x + w / 2, y + 236, 20, "#ffe9c4", "center");
-  text(ctx, `"${species.blurb}"`, x + w / 2, y + 266, 16, "rgba(210,230,248,0.9)", "center", 600);
+    x + w / 2, y + 256, 19, "#ffe9c4", "center");
+  text(ctx, `"${species.blurb}"`, x + w / 2, y + 288, 16, "rgba(210,230,248,0.9)", "center", 600);
+  if (species.rarity >= 4) {
+    text(ctx, "★ A legend of the bay, in your bucket ★", x + w / 2, y + 312,
+      16, "#ffd166", "center", 800);
+  }
 }
 
 function drawMessage(ctx, world) {

@@ -4,7 +4,7 @@
 // with its angler. Palettes come from config.js per phase of day.
 
 import {
-  VIEW, SURFACE_Y, DOCK, PALETTES, SPOTS, makeRng, clamp, lerp,
+  VIEW, SURFACE_Y, DOCK, PALETTES, SPOTS, makeRng, clamp, lerp, isGoldenHour,
 } from "./config.js";
 import { drawFish } from "./fishart.js";
 import { fishSizeFor } from "./game.js";
@@ -146,23 +146,45 @@ function drawUnderwater(ctx, world, pal) {
   const spot = SPOTS[world.spotIndex];
   const rng = makeRng(spot.hillSeed * 7 + 13);
 
-  // Sun rays slanting through the shallows.
+  // Sun rays slanting through the shallows: wide, feathered shafts
+  // built from stacked translucent gradients so their edges dissolve
+  // into the water instead of reading as hard stripes. Golden hour
+  // pours extra honey into them.
   if (world.phase !== "night") {
+    const golden = isGoldenHour(world);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 6; i++) {
-      const x = 430 + i * 145 + Math.sin(world.time * 0.4 + i * 1.7) * 22;
-      const grad = ctx.createLinearGradient(x, SURFACE_Y, x - 90, VIEW.height);
-      grad.addColorStop(0, world.phase === "noon" ? "rgba(255,255,220,0.09)" : "rgba(255,205,140,0.075)");
-      grad.addColorStop(1, "rgba(255,205,140,0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(x, SURFACE_Y);
-      ctx.lineTo(x + 52, SURFACE_Y);
-      ctx.lineTo(x - 30, VIEW.height);
-      ctx.lineTo(x - 110, VIEW.height);
-      ctx.closePath();
-      ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const sway = Math.sin(world.time * 0.32 + i * 1.9) * 30;
+      const topX = 470 + i * 175 + sway;
+      const breathe = 0.75 + 0.25 * Math.sin(world.time * 0.55 + i * 2.3);
+      const baseAlpha = (world.phase === "noon" ? 0.075 : 0.06)
+        * breathe * (golden ? 1.45 : 1);
+      for (let layer = 0; layer < 3; layer++) {
+        const spread = 46 + layer * 52;
+        const grad = ctx.createLinearGradient(topX, SURFACE_Y, topX - 130, VIEW.height);
+        const warm = golden ? "255,196,96" : world.phase === "noon" ? "255,255,220" : "255,205,140";
+        grad.addColorStop(0, `rgba(${warm},${baseAlpha / (layer + 1)})`);
+        grad.addColorStop(0.55, `rgba(${warm},${baseAlpha / (layer + 1) * 0.45})`);
+        grad.addColorStop(1, `rgba(${warm},0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(topX - spread * 0.4, SURFACE_Y);
+        ctx.lineTo(topX + spread * 0.6, SURFACE_Y);
+        ctx.lineTo(topX - 130 + spread * 0.9, VIEW.height);
+        ctx.lineTo(topX - 130 - spread * 0.7, VIEW.height);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // A soft caustic shimmer where the light pools on the sand.
+    for (let i = 0; i < 9; i++) {
+      const cx = 460 + i * 96 + Math.sin(world.time * 0.8 + i * 1.6) * 18;
+      const pool = ctx.createRadialGradient(cx, 688, 0, cx, 688, 62);
+      pool.addColorStop(0, `rgba(255,226,160,${golden ? 0.16 : 0.09})`);
+      pool.addColorStop(1, "rgba(255,226,160,0)");
+      ctx.fillStyle = pool;
+      ctx.beginPath(); ctx.ellipse(cx, 688, 62, 13, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -237,11 +259,36 @@ function drawUnderwater(ctx, world, pal) {
     }
   }
 
-  // Ambient fish, dimmer with depth so the hooked fish always pops.
-  for (const fish of world.ambientFish) {
-    const bobY = fish.y + Math.sin(world.time * 0.9 + fish.phase) * 7;
-    drawFish(ctx, fish.species, fish.x, bobY, fish.size, fish.dir,
-      fish.phase * 3, { alpha: 0.34 + fish.depth * 0.5 });
+  // Ambient fish in three parallax layers: far silhouettes first,
+  // then mid fish, then near fish in full colour. A blue haze veil
+  // between layers sells the depth; the hooked fish always pops.
+  const layerAlpha = [0.3, 0.55, 0.85];
+  for (let layer = 0; layer < 3; layer++) {
+    for (const fish of world.ambientFish) {
+      if ((fish.layer ?? 1) !== layer) continue;
+      const bobY = fish.y + Math.sin(world.time * 0.9 + fish.phase) * 7;
+      drawFish(ctx, fish.species, fish.x, bobY, fish.size, fish.dir,
+        fish.phase * 3 + world.time * (1.2 + layer * 0.7), {
+          alpha: layerAlpha[layer],
+          silhouette: layer === 0,
+        });
+    }
+    if (layer < 2) {
+      ctx.fillStyle = `rgba(18,84,118,${0.13 - layer * 0.04})`;
+      ctx.fillRect(0, SURFACE_Y, VIEW.width, VIEW.height - SURFACE_Y);
+    }
+  }
+
+  // Plankton motes drifting through the light, warm ones catching
+  // the lantern glow, cool ones shining faintly on their own.
+  for (const mote of world.plankton ?? []) {
+    const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(world.time * 1.3 + mote.phase));
+    ctx.fillStyle = mote.warm
+      ? `rgba(255,214,140,${0.5 * twinkle})`
+      : `rgba(170,240,230,${0.42 * twinkle})`;
+    ctx.beginPath();
+    ctx.arc(mote.x, mote.y + Math.sin(world.time + mote.phase) * 3, mote.r, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Bubbles.
@@ -307,6 +354,23 @@ function drawSurface(ctx, world, pal) {
   }
   ctx.stroke();
 
+  // Lantern reflections: broken columns of warm dashes under each dock
+  // lamp, wobbling sideways as the wave line passes through them.
+  if (pal.lantern > 0.1) {
+    for (const lampX of [120, 356]) {
+      for (let row = 0; row < 9; row++) {
+        const ry = SURFACE_Y + 8 + row * 13;
+        const wobble = Math.sin(world.time * 2.6 + row * 1.15 + lampX) * (4 + row * 1.6);
+        const w = 34 - row * 2.2 + Math.sin(world.time * 3.7 + row * 2.1) * 7;
+        const fade = (1 - row / 10) * pal.lantern;
+        ctx.fillStyle = `rgba(255,196,106,${0.34 * fade})`;
+        ctx.beginPath();
+        ctx.ellipse(lampX + wobble, ry, Math.max(6, w / 2), 2.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
   // Ripples from bobber, rain and splashes.
   for (const ripple of world.ripples) {
     const age = (world.time - ripple.born) / ripple.life;
@@ -342,6 +406,8 @@ function drawDock(ctx, world, pal) {
   ctx.moveTo(44, deckY + 190); ctx.lineTo(220, deckY + 90);
   ctx.moveTo(128, deckY + 250); ctx.lineTo(320, deckY + 270);
   ctx.stroke();
+
+  drawUnderDockLife(ctx, world);
 
   // Deck planks with warm top light.
   for (let x = -6; x < endX; x += 42) {
@@ -379,6 +445,117 @@ function drawDock(ctx, world, pal) {
   drawLanternPost(ctx, world, pal, 96, deckY, 1);
   drawLanternPost(ctx, world, pal, 332, deckY, 0.85);
   drawAngler(ctx, world, pal);
+}
+
+// The shaded world under the dock: barnacle-crusted posts, weed
+// hanging from the deck edge, shells and starfish on the sand, and a
+// small crab patrolling its patch with waving claws.
+function drawUnderDockLife(ctx, world) {
+  const deckY = DOCK.deckY;
+  // Cool shadow pooling beneath the deck.
+  const shade = ctx.createLinearGradient(0, deckY, 0, deckY + 240);
+  shade.addColorStop(0, "rgba(6,34,54,0.42)");
+  shade.addColorStop(1, "rgba(6,34,54,0)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, deckY + 14, DOCK.deckEndX + 26, 240);
+
+  // Barnacle clusters gripping the posts at the waterline.
+  const rng = makeRng(9182);
+  for (const postX of [36, 128, 220, 312]) {
+    for (let i = 0; i < 6; i++) {
+      const bx = postX + 2 + rng() * 12;
+      const by = SURFACE_Y + 6 + rng() * 62;
+      ctx.fillStyle = i % 3 === 0 ? "rgba(216,207,192,0.8)" : "rgba(185,172,152,0.75)";
+      ctx.beginPath(); ctx.arc(bx, by, 1.6 + rng() * 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(60,50,40,0.7)";
+      ctx.beginPath(); ctx.arc(bx, by, 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Weed fronds hanging off the deck edge, swaying in the wash.
+  ctx.lineCap = "round";
+  for (let i = 0; i < 8; i++) {
+    const hx = 26 + i * 44;
+    const len = 34 + (i % 3) * 16;
+    const sway = Math.sin(world.time * 1.4 + i * 1.8) * 7;
+    ctx.strokeStyle = i % 2 ? "rgba(38,140,96,0.85)" : "rgba(52,168,110,0.8)";
+    ctx.lineWidth = 4.4;
+    ctx.beginPath();
+    ctx.moveTo(hx, deckY + 18);
+    ctx.quadraticCurveTo(hx + sway * 0.4, deckY + 18 + len * 0.6, hx + sway, deckY + 18 + len);
+    ctx.stroke();
+  }
+
+  // Shells and starfish scattered on the sand under the dock.
+  for (const [sx, sy, tone] of [[64, 662, "#f2d7c9"], [168, 676, "#eec9b8"], [286, 668, "#f6e3cf"]]) {
+    ctx.fillStyle = tone;
+    ctx.beginPath(); ctx.ellipse(sx, sy, 11, 7, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(160,110,90,0.65)";
+    ctx.lineWidth = 1.4;
+    for (let rib = -2; rib <= 2; rib++) {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + rib * 4.6, sy - 6.4 + Math.abs(rib) * 1.4);
+      ctx.stroke();
+    }
+  }
+  for (const [sx, sy, tone] of [[118, 684, "#ff9e6e"], [238, 690, "#e86ab0"]]) {
+    ctx.fillStyle = tone;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.sin(sx) * 0.5);
+    ctx.beginPath();
+    for (let arm = 0; arm < 5; arm++) {
+      const a = (arm / 5) * Math.PI * 2 - Math.PI / 2;
+      const a2 = a + Math.PI / 5;
+      ctx.lineTo(Math.cos(a) * 13, Math.sin(a) * 8.5);
+      ctx.lineTo(Math.cos(a2) * 5.4, Math.sin(a2) * 3.8);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // The crab: sidesteps back and forth, claws up, unbothered.
+  const patrol = Math.sin(world.time * 0.24) * 92;
+  const crabX = 176 + patrol;
+  const crabY = 656 + Math.abs(Math.sin(world.time * 7)) * 1.6;
+  const facing = Math.cos(world.time * 0.24) >= 0 ? 1 : -1;
+  ctx.strokeStyle = "#c44b32";
+  ctx.lineWidth = 3;
+  for (let leg = 0; leg < 3; leg++) {
+    const wiggle = Math.sin(world.time * 11 + leg * 2) * 3;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(crabX + side * 10, crabY + 2);
+      ctx.quadraticCurveTo(crabX + side * (20 + leg * 3), crabY - 3 + wiggle,
+        crabX + side * (26 + leg * 4), crabY + 8);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = "#e05a38";
+  ctx.beginPath(); ctx.ellipse(crabX, crabY, 17, 10.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#f07a52";
+  ctx.beginPath(); ctx.ellipse(crabX, crabY - 3, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+  for (const side of [-1, 1]) {
+    const wave = Math.sin(world.time * 4.2 + side) * 4;
+    ctx.strokeStyle = "#c44b32";
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(crabX + side * 13, crabY - 3);
+    ctx.quadraticCurveTo(crabX + side * 22, crabY - 12, crabX + side * 24, crabY - 18 + wave);
+    ctx.stroke();
+    ctx.fillStyle = "#e05a38";
+    ctx.beginPath(); ctx.arc(crabX + side * 25, crabY - 20 + wave, 6.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff3e0";
+    ctx.beginPath(); ctx.arc(crabX + side * 28, crabY - 24 + wave, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#2c1a12";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(crabX + facing * 4 + side * 5, crabY - 9, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawLanternPost(ctx, world, pal, x, deckY, scale) {
@@ -419,50 +596,107 @@ function drawLanternPost(ctx, world, pal, x, deckY, scale) {
   ctx.fill();
 }
 
+// One pose solver for the whole angler: body lean, crouch, jump and
+// rod angle all derive from the game mode, so cast, fight and
+// celebration read as acting rather than a statue holding a stick.
+function anglerPose(world) {
+  const t = world.time;
+  const celebrating = world.mode === "caught"
+    || (world.celebrateUntil ?? 0) > t;
+  const pose = {
+    lean: 0, crouch: 0, jump: 0, rodAngle: -0.62, armUp: false,
+    celebrate: celebrating,
+  };
+  if (world.mode === "aim" || world.mode === "title") {
+    pose.lean = Math.sin(t * 1.8) * 1.4;
+    pose.rodAngle = world.aimAngle ?? -0.72;
+  } else if (world.mode === "charge") {
+    // Wind-up: weight rocks back, rod cocks behind the shoulder.
+    pose.lean = -6 - world.power * 11;
+    pose.crouch = world.power * 6;
+    pose.rodAngle = (world.aimAngle ?? -0.72) - world.power * 0.55;
+  } else if (world.mode === "cast") {
+    // The swing: body whips forward as castAnim decays.
+    const swing = world.castAnim ?? 0;
+    pose.lean = 13 * swing - 2;
+    pose.crouch = -3 * swing;
+    pose.rodAngle = -0.62 + swing * 0.5;
+  } else if (world.mode === "fight" && world.fight) {
+    // Hauling against the fish: the harder the tension, the deeper
+    // the backward lean and knee bend.
+    const load = world.fight.tension / 100;
+    pose.lean = -5 - load * 15 + Math.sin(t * 5.2) * load * 1.6;
+    pose.crouch = 3 + load * 8;
+    pose.rodAngle = -0.78 + load * 0.22;
+  } else if (celebrating) {
+    pose.jump = Math.abs(Math.sin(t * 6.4)) * 13;
+    pose.lean = 3;
+    pose.rodAngle = -1.12;
+    pose.armUp = true;
+  } else if (world.mode === "wait" || world.mode === "bite") {
+    pose.lean = 4 + Math.sin(t * 1.8) * 1.2;
+    pose.crouch = world.mode === "bite" ? 5 : 1.5;
+    pose.rodAngle = -0.58;
+  }
+  return pose;
+}
+
 function rodTipPoint(world) {
   // The rod bends toward the water as bend grows; the tip is where the
   // line leaves, so line and rod always agree.
+  const pose = anglerPose(world);
   const bend = world.rodBend;
-  const baseAngle = world.mode === "aim" || world.mode === "charge"
-    ? world.aimAngle : -0.62;
-  const length = 168;
-  const handX = DOCK.anglerX + 26;
-  const handY = DOCK.deckY - 74;
-  const tipAngle = baseAngle + bend * 0.34;
+  const length = 176;
+  const handX = DOCK.anglerX + 28 + pose.lean * 0.7;
+  const handY = DOCK.deckY - 78 + pose.crouch - pose.jump;
+  const tipAngle = pose.rodAngle + bend * 0.38;
   return {
-    handX, handY,
+    handX, handY, pose,
     tipX: handX + Math.cos(tipAngle) * length,
     tipY: handY + Math.sin(tipAngle) * length,
-    midX: handX + Math.cos(baseAngle + bend * 0.1) * length * 0.55,
-    midY: handY + Math.sin(baseAngle + bend * 0.1) * length * 0.55,
+    midX: handX + Math.cos(pose.rodAngle + bend * 0.12) * length * 0.55,
+    midY: handY + Math.sin(pose.rodAngle + bend * 0.12) * length * 0.55,
   };
 }
 
 function drawAngler(ctx, world, pal) {
   const x = DOCK.anglerX;
   const feetY = DOCK.deckY;
+  const rod = rodTipPoint(world);
+  const pose = rod.pose;
   const breathe = Math.sin(world.time * 1.8) * 1.6;
-  const lean = world.mode === "fight" ? -4 - world.fight.tension * 0.05
-    : world.mode === "charge" ? -world.power * 6 : 0;
-  const hipY = feetY - 52 + breathe * 0.4;
-  const shoulderX = x + 6 + lean;
-  const shoulderY = feetY - 96 + breathe;
+  const hipY = feetY - 54 + breathe * 0.4 + pose.crouch - pose.jump;
+  const shoulderX = x + 7 + pose.lean;
+  const shoulderY = feetY - 100 + breathe + pose.crouch - pose.jump;
 
   // Soft shadow on the planks.
   ctx.fillStyle = "rgba(0,0,0,0.28)";
   ctx.beginPath(); ctx.ellipse(x + 8, feetY + 3, 34, 6, 0, 0, Math.PI * 2); ctx.fill();
 
-  // Legs and boots.
+  // Legs and boots — braced wide under load, knees bent, one foot
+  // planted forward like every dock angler who means it.
+  const brace = world.mode === "fight" ? 9 : world.mode === "charge" ? 6 : 2;
+  const bootLift = pose.jump * 0.85;
   ctx.strokeStyle = "#33506b";
-  ctx.lineWidth = 13;
+  ctx.lineWidth = 13.5;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(x - 2, hipY); ctx.lineTo(x - 14, feetY - 6);
-  ctx.moveTo(x + 8, hipY); ctx.lineTo(x + 22, feetY - 6);
+  ctx.moveTo(x - 2, hipY);
+  ctx.quadraticCurveTo(x - 14 - brace * 0.4, (hipY + feetY) / 2, x - 16 - brace, feetY - 7 - bootLift);
+  ctx.moveTo(x + 9, hipY);
+  ctx.quadraticCurveTo(x + 20 + brace * 0.5, (hipY + feetY) / 2 + pose.crouch * 0.5,
+    x + 25 + brace, feetY - 7 - bootLift);
+  ctx.stroke();
+  // Rolled cuffs above the boots.
+  ctx.strokeStyle = "#4a6d8c";
+  ctx.lineWidth = 14.5;
+  ctx.beginPath();
+  ctx.moveTo(x - 15 - brace, feetY - 17 - bootLift); ctx.lineTo(x - 16 - brace, feetY - 11 - bootLift);
+  ctx.moveTo(x + 24 + brace, feetY - 17 - bootLift); ctx.lineTo(x + 25 + brace, feetY - 11 - bootLift);
   ctx.stroke();
   ctx.fillStyle = "#2c2015";
-  ctx.fillRect(x - 26, feetY - 8, 24, 8);
-  ctx.fillRect(x + 12, feetY - 8, 26, 8);
+  ctx.beginPath(); ctx.roundRect(x - 29 - brace, feetY - 9 - bootLift, 26, 9, 3); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(x + 14 + brace, feetY - 9 - bootLift, 28, 9, 3); ctx.fill();
 
   // Coat: a warm rust jacket, readable against every sky.
   ctx.fillStyle = "#c65a3a";
@@ -476,6 +710,60 @@ function drawAngler(ctx, world, pal) {
   ctx.fill();
   ctx.fillStyle = "rgba(255,220,180,0.35)";
   ctx.fillRect(shoulderX + 9, shoulderY + 2, 5, 44);
+  // Jacket dressing: collar, zipper line, pocket flap and belt.
+  ctx.fillStyle = "#a84c30";
+  ctx.beginPath();
+  ctx.moveTo(shoulderX - 8, shoulderY - 3);
+  ctx.lineTo(shoulderX + 13, shoulderY - 5);
+  ctx.lineTo(shoulderX + 10, shoulderY + 8);
+  ctx.lineTo(shoulderX - 6, shoulderY + 9);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(70,30,18,0.65)";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(shoulderX + 7, shoulderY + 7);
+  ctx.quadraticCurveTo(shoulderX + 9, shoulderY + 28, x + 9, hipY + 10);
+  ctx.stroke();
+  ctx.fillStyle = "#b0502f";
+  ctx.beginPath(); ctx.roundRect(shoulderX - 11, shoulderY + 30, 15, 11, 3); ctx.fill();
+  ctx.fillStyle = "#5d4023";
+  ctx.fillRect(x - 13, hipY + 7, 30, 6);
+  ctx.fillStyle = "#ffd166";
+  ctx.fillRect(x + 3, hipY + 8.4, 7, 3.4);
+  // A little storm lantern swinging from the belt.
+  const swing = Math.sin(world.time * 2.3) * (3 + Math.abs(pose.lean) * 0.22);
+  const beltLampX = x - 19 + swing;
+  const beltLampY = hipY + 26;
+  if (pal.lantern > 0.15) {
+    const lampGlow = ctx.createRadialGradient(beltLampX, beltLampY, 0, beltLampX, beltLampY, 44);
+    lampGlow.addColorStop(0, `rgba(255,214,130,${0.5 * pal.lantern})`);
+    lampGlow.addColorStop(1, "rgba(255,190,100,0)");
+    ctx.fillStyle = lampGlow;
+    ctx.beginPath(); ctx.arc(beltLampX, beltLampY, 44, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = "#3d2c1e";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x - 13, hipY + 11); ctx.lineTo(beltLampX, beltLampY - 9); ctx.stroke();
+  ctx.fillStyle = pal.lantern > 0.2 ? "#ffd98a" : "#cbb98f";
+  ctx.fillRect(beltLampX - 5.5, beltLampY - 8, 11, 16);
+  ctx.strokeRect(beltLampX - 5.5, beltLampY - 8, 11, 16);
+  // The scarf: two teal tails streaming behind, rippling with the
+  // breeze and whipping harder mid-cast or mid-fight.
+  const whip = 1 + Math.abs(pose.lean) * 0.05 + (world.weather === "breezy" ? 0.7 : 0);
+  for (let tail = 0; tail < 2; tail++) {
+    const baseY = shoulderY + 3 + tail * 6;
+    const wave = (n) => Math.sin(world.time * (4.6 + tail) + n * 1.7 + tail * 2) * 4 * whip;
+    ctx.fillStyle = tail ? "#1f7d8c" : "#27a3b4";
+    ctx.beginPath();
+    ctx.moveTo(shoulderX - 4, baseY - 3);
+    ctx.quadraticCurveTo(shoulderX - 26, baseY - 6 + wave(1), shoulderX - 48, baseY - 2 + wave(2));
+    ctx.lineTo(shoulderX - 55, baseY + 3 + wave(2));
+    ctx.quadraticCurveTo(shoulderX - 28, baseY + 6 + wave(1), shoulderX - 4, baseY + 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = "#1f7d8c";
+  ctx.beginPath(); ctx.ellipse(shoulderX + 1, shoulderY + 4, 13, 7, 0.12, 0, Math.PI * 2); ctx.fill();
 
   // Head, hair and a wide-brimmed fishing hat.
   const headX = shoulderX + 5;
@@ -489,25 +777,69 @@ function drawAngler(ctx, world, pal) {
   ctx.beginPath(); ctx.ellipse(headX, headY - 13, 13, 8, 0, Math.PI, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#b8574a";
   ctx.fillRect(headX - 13, headY - 13, 26, 4);
+  // A lucky feather tucked into the hat band, nodding as he moves.
+  const featherSway = Math.sin(world.time * 3.1) * 0.14 - pose.lean * 0.008;
+  ctx.save();
+  ctx.translate(headX - 11, headY - 12);
+  ctx.rotate(-0.7 + featherSway);
+  ctx.fillStyle = "#27a3b4";
+  ctx.beginPath(); ctx.ellipse(0, -11, 3.6, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#17616e";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(0, 1); ctx.lineTo(0, -22); ctx.stroke();
+  ctx.restore();
+  // Beard, sun-warmed cheek, and an expression that follows the game:
+  // gritted in a hard fight, grinning when a legend is in the bucket.
+  ctx.fillStyle = "#5a4030";
+  ctx.beginPath(); ctx.arc(headX + 3, headY + 8, 8.5, 0.15, Math.PI * 0.92); ctx.fill();
+  ctx.fillStyle = "rgba(240,140,110,0.55)";
+  ctx.beginPath(); ctx.arc(headX + 6, headY + 5, 3.6, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#7a4a30";
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  if (pose.celebrate) ctx.arc(headX + 7, headY + 6, 4.4, 0.1, Math.PI * 0.75);
+  else if (world.mode === "fight" && world.fight.tension > 72) {
+    ctx.moveTo(headX + 4, headY + 10); ctx.lineTo(headX + 11, headY + 9);
+  } else ctx.arc(headX + 7, headY + 7, 3.6, 0.25, Math.PI * 0.6);
+  ctx.stroke();
   // Eye, fixed on the water.
   ctx.fillStyle = "#20303c";
   ctx.beginPath(); ctx.arc(headX + 8, headY + 1, 2, 0, Math.PI * 2); ctx.fill();
 
   // Arms reaching to the rod grip; they shake a little under load.
-  const rod = rodTipPoint(world);
+  // Celebrating, the free arm punches the sky instead.
   const shake = world.mode === "fight" && world.fight.tension > 75
     ? Math.sin(world.time * 40) * 1.6 : 0;
   ctx.strokeStyle = "#c65a3a";
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 10.5;
   ctx.beginPath();
   ctx.moveTo(shoulderX + 8, shoulderY + 10);
-  ctx.quadraticCurveTo(shoulderX + 26, shoulderY + 26, rod.handX + shake, rod.handY + 4);
+  ctx.quadraticCurveTo(shoulderX + 27, shoulderY + 27, rod.handX + shake, rod.handY + 4);
   ctx.stroke();
   ctx.strokeStyle = "#a84c30";
   ctx.beginPath();
-  ctx.moveTo(shoulderX + 4, shoulderY + 14);
-  ctx.quadraticCurveTo(shoulderX + 20, shoulderY + 34, rod.handX - 12 + shake, rod.handY + 12);
-  ctx.stroke();
+  if (pose.armUp) {
+    const fistX = shoulderX - 16 + Math.sin(world.time * 6.4) * 4;
+    const fistY = shoulderY - 46 - Math.abs(Math.sin(world.time * 6.4)) * 8;
+    ctx.moveTo(shoulderX + 2, shoulderY + 12);
+    ctx.quadraticCurveTo(shoulderX - 18, shoulderY - 14, fistX, fistY);
+    ctx.stroke();
+    ctx.fillStyle = "#e8b08a";
+    ctx.beginPath(); ctx.arc(fistX, fistY, 6.4, 0, Math.PI * 2); ctx.fill();
+    // Sparkle burst around the raised fist.
+    ctx.fillStyle = "rgba(255,224,150,0.95)";
+    for (let spark = 0; spark < 6; spark++) {
+      const a = (spark / 6) * Math.PI * 2 + world.time * 3;
+      ctx.beginPath();
+      ctx.arc(fistX + Math.cos(a) * 17, fistY + Math.sin(a) * 17, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.moveTo(shoulderX + 4, shoulderY + 14);
+    ctx.quadraticCurveTo(shoulderX + 20, shoulderY + 35, rod.handX - 12 + shake, rod.handY + 12);
+    ctx.stroke();
+  }
   ctx.fillStyle = "#e8b08a";
   ctx.beginPath(); ctx.arc(rod.handX + shake, rod.handY + 4, 6, 0, Math.PI * 2); ctx.fill();
 
@@ -597,8 +929,30 @@ function drawFightFish(ctx, world) {
   ctx.beginPath();
   ctx.ellipse(f.fishX, SURFACE_Y + 3, 30 + Math.sin(world.time * 9) * 6, 6, 0, 0, Math.PI * 2);
   ctx.stroke();
-  drawFish(ctx, f.species, f.fishX, f.fishY, fishSizeFor(f), f.fishDir,
-    f.wiggle, { mouthOpen: 0.7 });
+  // Breaching fish arc nose-down toward the water, droplets sheeting
+  // off the flank; submerged fish swim level.
+  const breach = clamp((SURFACE_Y - f.fishY) / 110, 0, 1);
+  if (breach > 0.04) {
+    ctx.save();
+    ctx.translate(f.fishX, f.fishY);
+    ctx.rotate(f.fishDir * breach * 0.27);
+    ctx.translate(-f.fishX, -f.fishY);
+    drawFish(ctx, f.species, f.fishX, f.fishY, fishSizeFor(f), f.fishDir,
+      f.wiggle, { mouthOpen: 0.85 });
+    ctx.restore();
+    ctx.fillStyle = "rgba(235,250,255,0.9)";
+    const dripRng = makeRng(7331);
+    for (let i = 0; i < 16; i++) {
+      const dx = (dripRng() - 0.5) * fishSizeFor(f) * 1.5;
+      const dy = 14 + dripRng() * (SURFACE_Y - f.fishY) * 0.8;
+      ctx.beginPath();
+      ctx.arc(f.fishX + dx, f.fishY + dy, 1.5 + dripRng() * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    drawFish(ctx, f.species, f.fishX, f.fishY, fishSizeFor(f), f.fishDir,
+      f.wiggle, { mouthOpen: 0.7 });
+  }
 }
 
 function drawLeap(ctx, world) {
@@ -606,7 +960,7 @@ function drawLeap(ctx, world) {
   const leap = world.leap;
   const t = leap.t;
   const x = lerp(leap.fromX, leap.toX, t);
-  const peak = leap.fight ? 118 : 175;
+  const peak = leap.grand ? 205 : leap.fight ? 118 : 175;
   const y = SURFACE_Y - Math.sin(t * Math.PI) * peak + 10;
   const dir = leap.toX >= leap.fromX ? 1 : -1;
   ctx.save();

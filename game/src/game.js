@@ -4,7 +4,8 @@
 // tension physics and rewards live here; render.js draws the result.
 
 import {
-  SURFACE_Y, ROD_TIP, SPOTS, UPGRADES, zoneAt, clamp, lerp,
+  SURFACE_Y, ROD_TIP, SPOTS, UPGRADES, SPECIAL_BAITS, GOLDEN_MULT,
+  isGoldenHour, zoneAt, clamp, lerp,
 } from "./config.js";
 import { rollBite, rollSpecimen, speciesById } from "./species.js";
 import {
@@ -14,7 +15,9 @@ import {
 import { input } from "./input.js";
 import { sfx, setAudioPhase, setIntensity, setMuted } from "./audio.js";
 import { SPOT_TABS } from "./hud.js";
-import { handlePanelClick, buyUpgrade, sellHaul } from "./panels.js";
+import {
+  handlePanelClick, buyUpgrade, buySpecialBait, cycleActiveBait, sellHaul,
+} from "./panels.js";
 
 const PHASE_SECONDS = 170;      // real seconds per phase of day
 const SWEET_SPOT = [0.6, 0.86]; // charge power that flies true
@@ -36,6 +39,8 @@ export function createGame(seed = null) {
     message: null,            // {text, sub, until, color}
     rodBend: 0,
     reelClickAcc: 0,
+    castAnim: 0,              // 1 at launch, decays — drives the cast swing pose
+    celebrateUntil: 0,        // angler fist-pump after a big catch
     leap: null,               // {species, t, fromX, size} celebration arc
   });
   setAudioPhase(world.phase);
@@ -58,6 +63,7 @@ export function haulWeight(world) {
 
 export function updateGame(world, dt) {
   world.time += dt;
+  world.castAnim = Math.max(0, world.castAnim - dt * 2.4);
   updateAmbient(world, dt);
   if (world.leap) {
     world.leap.t += dt / 1.15;
@@ -93,6 +99,7 @@ export function updateGame(world, dt) {
   }
 
   handleSpotSwitch(world);
+  if (input.pressed("KeyQ")) cycleActiveBait(world);
   if (input.pressed("KeyR")) restartDay(world);
 
   world.phaseClock += dt;
@@ -119,6 +126,10 @@ function updatePanel(world) {
     for (let i = 0; i < UPGRADES.length; i++) {
       if (input.pressed(`Digit${i + 1}`)) buyUpgrade(world, UPGRADES[i].id);
     }
+    for (let i = 0; i < SPECIAL_BAITS.length; i++) {
+      if (input.pressed(`Digit${i + 6}`)) buySpecialBait(world, SPECIAL_BAITS[i].id);
+    }
+    if (input.pressed("KeyQ")) cycleActiveBait(world);
     if (input.pressed("KeyR") || input.pressed("Enter")) sellHaul(world);
   }
   if (input.mouse.pressed) handlePanelClick(world, input.mouse.x, input.mouse.y);
@@ -191,6 +202,7 @@ function launchCast(world) {
     landed: false,
   };
   world.mode = "cast";
+  world.castAnim = 1;
   sfx.castWhoosh();
 }
 
@@ -229,6 +241,19 @@ function scheduleBite(world, zoneId) {
   if (world.sweetCast) wait *= 0.65;
   wait *= 1 - spot.biteBonus;
   world.waitTimer = wait;
+  // A special bait spends one charge the moment the bobber lands; the
+  // charge is what tilts this cast's bite table and opens gated pools.
+  let specialBait = null;
+  if (world.activeBait && (world.specialBaits[world.activeBait] ?? 0) > 0) {
+    specialBait = world.activeBait;
+    world.specialBaits[specialBait] -= 1;
+    if (world.specialBaits[specialBait] <= 0) {
+      toast(world, "That was the last of that special bait", 2.4);
+      world.activeBait = null;
+    }
+    saveGame(world);
+  }
+  world.castBait = specialBait;
   world.pendingSpecies = rollBite({
     zone: zoneId,
     phase: world.phase,
@@ -236,6 +261,8 @@ function scheduleBite(world, zoneId) {
     weather: world.weather,
     baitLevel: world.upgrades.bait,
     lanternLevel: world.upgrades.lantern,
+    specialBait,
+    goldenHour: isGoldenHour(world),
   }, world.rng);
   const fromLeft = world.rng() < 0.5;
   world.approachFish = {
@@ -339,7 +366,18 @@ function startFight(world, grade) {
   };
   world.mode = "fight";
   world.approachFish = null;
-  splash(world, world.bobber.x, SURFACE_Y, 26, 1.3);
+  splash(world, world.bobber.x, SURFACE_Y, species.rarity >= 4 ? 52 : 26,
+    species.rarity >= 4 ? 1.9 : 1.3);
+  if (species.rarity >= 3) {
+    // The selling moment gets a name: a floating banner over the fish.
+    world.floatLabel = {
+      text: species.rarity >= 4 ? `★ LEGENDARY ★` : "★ EPIC ★",
+      sub: species.name,
+      x: world.bobber.x, y: SURFACE_Y - 128,
+      until: world.time + 3.4,
+    };
+    if (species.rarity >= 4) sfx.legendarySting();
+  }
   if (grade === "PERFECT") {
     showMessage(world, "PERFECT HOOK!", "Value x1.5 if you land it.", "#ffd166", 1.7);
     sfx.hookPerfect();
@@ -411,7 +449,7 @@ function updateFight(world, dt) {
     f.distance -= windRate * dt * (f.tension > 88 ? 0.35 : 1);
     f.stamina = clamp(f.stamina - dt * (0.028 + (f.tension > 45 && f.tension < 85 ? 0.035 : 0)), 0, 1);
     world.reelClickAcc += dt * (6 + f.tension * 0.14);
-    if (world.reelClickAcc > 1) { world.reelClickAcc = 0; sfx.reelClick(); }
+    if (world.reelClickAcc > 1) { world.reelClickAcc = 0; sfx.reelClick(f.tension); }
   } else {
     f.distance += dt * fishPower * (f.surge ? 2.4 : 0.55);
     f.stamina = clamp(f.stamina + dt * 0.012, 0, 1);
@@ -430,9 +468,21 @@ function updateFight(world, dt) {
   f.jumpTimer -= dt;
   if (f.jumpTimer <= 0 && f.distance < 13) {
     f.jumpTimer = 2.4 + world.rng() * 3;
-    splash(world, f.fishX, SURFACE_Y, 24, 1.25);
-    sfx.splash();
-    world.leap = { species: f.species, t: 0, fromX: f.fishX, toX: f.fishX + 40, size: fishSizeFor(f), fight: true };
+    const grand = f.species.rarity >= 3;
+    splash(world, f.fishX, SURFACE_Y, grand ? 58 : 24, grand ? 2 : 1.25);
+    sfx.splash(grand);
+    world.leap = {
+      species: f.species, t: 0, fromX: f.fishX, toX: f.fishX + 40,
+      size: fishSizeFor(f) * (grand ? 1.18 : 1), fight: true, grand,
+    };
+    if (grand) {
+      world.floatLabel = {
+        text: f.species.rarity >= 4 ? "★ LEGENDARY ★" : "★ EPIC ★",
+        sub: f.species.name,
+        x: f.fishX, y: SURFACE_Y - 150,
+        until: world.time + 2.6,
+      };
+    }
   }
 
   // Failure states need sustained abuse, not a single bad frame.
@@ -465,7 +515,9 @@ function landFish(world) {
   world.bestCombo = Math.max(world.bestCombo, world.combo);
   const comboMult = 1 + Math.min(0.5, (world.combo - 1) * 0.1);
   const hookMult = f.grade === "PERFECT" ? 1.5 : 1;
-  const value = Math.round(f.specimen.value * comboMult * hookMult);
+  const golden = isGoldenHour(world);
+  const goldenMult = golden ? GOLDEN_MULT : 1;
+  const value = Math.round(f.specimen.value * comboMult * hookMult * goldenMult);
   const record = world.records[f.species.id] || 0;
   const isRecord = f.specimen.weight > record;
   if (isRecord) world.records[f.species.id] = f.specimen.weight;
@@ -477,13 +529,24 @@ function landFish(world) {
     value,
     zone: f.zone,
     hook: f.grade,
+    golden,
+    bait: world.castBait ?? null,
   };
   world.today.push(caught);
   world.lifetimeCaught += 1;
-  world.caughtCard = { ...caught, species: f.species, isRecord, combo: world.combo, comboMult, hookMult };
-  world.leap = { species: f.species, t: 0, fromX: f.fishX, toX: 300, size: fishSizeFor(f) };
-  splash(world, f.fishX, SURFACE_Y, 34, 1.5);
+  world.caughtCard = {
+    ...caught, species: f.species, isRecord,
+    combo: world.combo, comboMult, hookMult, goldenMult,
+  };
+  const grand = f.species.rarity >= 3 || isRecord;
+  world.leap = {
+    species: f.species, t: 0, fromX: f.fishX, toX: 300,
+    size: fishSizeFor(f), grand,
+  };
+  splash(world, f.fishX, SURFACE_Y, grand ? 64 : 34, grand ? 2 : 1.5);
+  if (grand || f.specimen.weight >= 4) world.celebrateUntil = world.time + 2.6;
   sfx.fanfare(f.species.rarity);
+  if (golden) sfx.goldenChime();
   world.fight = null;
   world.bobber = null;
   world.mode = "caught";

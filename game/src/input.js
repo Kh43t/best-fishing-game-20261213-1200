@@ -24,8 +24,8 @@ export const input = {
 
 const GAME_KEYS = new Set([
   "Space", "Enter", "KeyA", "KeyD", "ArrowLeft", "ArrowRight",
-  "KeyL", "KeyB", "KeyP", "KeyR", "KeyM", "Escape",
-  "Digit1", "Digit2", "Digit3", "Digit4", "Digit5",
+  "KeyL", "KeyB", "KeyP", "KeyR", "KeyM", "KeyQ", "Escape",
+  "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7",
 ]);
 
 export function initInput(canvas) {

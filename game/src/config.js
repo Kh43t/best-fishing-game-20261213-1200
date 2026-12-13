@@ -116,6 +116,35 @@ export const UPGRADES = [
 
 export const BAIT_NAMES = ["Worms", "Shrimp", "Glow grubs", "Moon moths"];
 
+// Special baits are consumable charges, bought in the shop and equipped
+// with Q. Each one tilts the bite table hard toward rare fish and is the
+// only calm-weather key to one gated legendary species (see species.js).
+export const SPECIAL_BAITS = [
+  {
+    id: "golden", name: "Golden Lure", icon: "lure",
+    effect: "3 casts: rare fish swarm · calls the Aurora Sailfin",
+    price: 170, charges: 3, rareBoost: 2.6,
+  },
+  {
+    id: "moon", name: "Moon Moth Jar", icon: "jar",
+    effect: "3 casts: night hunters rise · calls the Tideglass Serpent",
+    price: 190, charges: 3, rareBoost: 2.2,
+  },
+];
+
+export const specialBaitById = (id) => SPECIAL_BAITS.find((b) => b.id === id);
+
+// Golden hour: the first stretch of dawn and dusk, when the light turns
+// to honey. Catches landed inside the window pay half again as much and
+// rare fish feed boldly. phaseClock is seconds into the current phase.
+export const GOLDEN_SECONDS = 55;
+export const GOLDEN_MULT = 1.5;
+export function isGoldenHour(world) {
+  if (world.goldenForced) return true;
+  const goldenPhase = world.phase === "dawn" || world.phase === "dusk";
+  return goldenPhase && (world.phaseClock ?? 0) < GOLDEN_SECONDS;
+}
+
 // Daily quests: one is dealt each morning, paid out the moment it lands.
 export const QUESTS = [
   { id: "reef3", text: "Catch 3 reef fish", goal: 3, reward: 90, match: (c) => c.zone === "reef" },
@@ -124,6 +153,8 @@ export const QUESTS = [
   { id: "rare", text: "Catch a rare or better fish", goal: 1, reward: 150, match: (c) => c.rarityRank >= 2 },
   { id: "deep2", text: "Catch 2 deep-water fish", goal: 2, reward: 110, match: (c) => c.zone === "deep" },
   { id: "perfect", text: "Land a PERFECT hook catch", goal: 1, reward: 100, match: (c) => c.hook === "PERFECT" },
+  { id: "golden2", text: "Land 2 fish in golden hour", goal: 2, reward: 140, match: (c) => c.golden === true },
+  { id: "legend", text: "Land a legendary fish", goal: 1, reward: 300, match: (c) => c.rarityRank >= 4 },
 ];
 
 export const RARITY = [

@@ -1,4 +1,4 @@
-// Lantern Tide — the twelve fish of the bay. Every species is original:
+// Lantern Tide — the fourteen fish of the bay. Every species is original:
 // name, silhouette, palette, habitat and fighting temperament. fishart.js
 // turns the shape numbers below into a drawn fish; game.js turns the
 // temperament numbers into a fight.
@@ -115,6 +115,32 @@ export const SPECIES = [
     fight: { strength: 1, stamina: 1, surge: 0.9, dart: 0.7 },
     blurb: "Carries its own light into the deep.",
   },
+  {
+    // Gated legendary: only rides in on a breezy/rainy dawn or dusk,
+    // unless a Golden Lure is shining on the hook.
+    id: "aurora", name: "Aurora Sailfin", rarity: 4,
+    zones: ["deep", "reef"], phases: ["dawn", "dusk"], spots: ["dock", "reef"],
+    weightKg: [4.5, 10.5], valuePerKg: 260,
+    body: "#6558c8", belly: "#e6dcff", fin: "#c95fa8", stripe: "#7fe8c9",
+    shape: { length: 1.3, height: 0.72, tail: 0.46, round: 0.62 }, pattern: "glow",
+    sail: true,
+    gate: { weathers: ["breezy", "rain"], bait: "golden" },
+    fight: { strength: 0.95, stamina: 0.92, surge: 0.85, dart: 0.8 },
+    blurb: "Its sail catches colours the sky has not invented yet.",
+  },
+  {
+    // Gated legendary: a rainy-night hunter of the mangrove shadows,
+    // unless moon moths are fluttering on the line.
+    id: "serpent", name: "Tideglass Serpent", rarity: 4,
+    zones: ["deep", "reef"], phases: ["night"], spots: ["mangrove", "reef"],
+    weightKg: [3.5, 9.0], valuePerKg: 300,
+    body: "#9fd8d2", belly: "#f2fffb", fin: "#4fa8a0", stripe: "#c9a8ff",
+    shape: { length: 1.85, height: 0.34, tail: 0.3, round: 0.4 }, pattern: "glow",
+    whiskers: true,
+    gate: { weathers: ["rain"], bait: "moon" },
+    fight: { strength: 0.9, stamina: 0.88, surge: 0.75, dart: 0.95 },
+    blurb: "Clear as blown glass, until it decides not to be.",
+  },
 ];
 
 export const speciesById = (id) => SPECIES.find((s) => s.id === id);
@@ -122,17 +148,32 @@ export const speciesById = (id) => SPECIES.find((s) => s.id === id);
 // Pick which species bites, given where the bobber landed and the state
 // of the bay. Rarity is exponentially unlikely; bait, weather and the
 // lantern all tilt the odds toward the interesting end of the table.
-export function rollBite({ zone, phase, spot, weather, baitLevel, lanternLevel }, rng) {
+export function rollBite(opts, rng) {
+  const { zone, phase, spot, weather, baitLevel, lanternLevel } = opts;
+  const specialBait = opts.specialBait ?? null;   // "golden" | "moon" | null
+  const goldenHour = opts.goldenHour === true;
+  // A gated legendary only enters the pool when its weather is blowing
+  // or its matching special bait is on the hook.
+  const gateOpen = (s) => !s.gate
+    || s.gate.weathers.includes(weather)
+    || s.gate.bait === specialBait;
   const pool = SPECIES.filter(
-    (s) => s.zones.includes(zone) && s.phases.includes(phase) && s.spots.includes(spot),
+    (s) => s.zones.includes(zone) && s.phases.includes(phase)
+      && s.spots.includes(spot) && gateOpen(s),
   );
-  const candidates = pool.length ? pool : SPECIES.filter((s) => s.zones.includes(zone));
+  const candidates = pool.length
+    ? pool
+    : SPECIES.filter((s) => s.zones.includes(zone) && gateOpen(s));
   const weights = candidates.map((s) => {
     let w = Math.pow(0.42, s.rarity);
     w *= 1 + baitLevel * 0.55 * s.rarity;                    // better bait, rarer guests
     if (weather === "rain" && s.rarity >= 2) w *= 1.5;       // rain wakes the shy ones
     if (weather === "breezy" && s.zones.includes("shallows")) w *= 1.25;
     if (phase === "night") w *= 1 + lanternLevel * 0.3;      // lamp light draws a crowd
+    if (goldenHour && s.rarity >= 2) w *= 1.9;               // honey light, bold fish
+    if (specialBait && s.rarity >= 2) w *= 1.8;              // the good stuff, noticed
+    if (s.gate && s.gate.bait === specialBait) w *= 1.8;     // it came for THIS bait
+    if (s.gate && s.gate.weathers.includes(weather)) w *= 1.4;
     return w;
   });
   let total = weights.reduce((a, b) => a + b, 0);
