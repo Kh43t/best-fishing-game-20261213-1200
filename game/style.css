@@ -1,0 +1,52 @@
+/* Lantern Tide — page shell. The game itself is one 1280x720 canvas,
+   letterboxed to fit any window while keeping its 16:9 frame. */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: #0b1626;
+  overflow: hidden;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+
+#stage {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  aspect-ratio: 16 / 9;
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#fallback {
+  position: absolute;
+  inset: auto 0 12px 0;
+  text-align: center;
+  color: #9db8d6;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+#stage.ready #fallback {
+  display: none;
+}
