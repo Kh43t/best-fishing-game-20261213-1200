@@ -4,7 +4,7 @@
 
 import {
   PHASES, PHASE_SECONDS, SPOTS, WEATHERS, QUESTS, SURFACE_Y,
-  makeRng, marketMult, clamp,
+  makeRng, marketMult, clamp, phaseForecast,
 } from "./config.js";
 import { SPECIES } from "./species.js";
 import { setAudioPhase, sfx } from "./audio.js";
@@ -20,7 +20,8 @@ export function createWorld(seed = null) {
     day: 1,
     phase: "noon",
     phaseClock: 20,
-    weather: "clear",
+    weather: phaseForecast(1, "noon").weather,
+    ventActivity: phaseForecast(1, "noon").ventLevel,
     spotIndex: 0,
     coins: 120,
     haul: [],
@@ -56,6 +57,11 @@ export function createWorld(seed = null) {
   dealQuest(world);
   seedAmbient(world);
   if (!world.seeded) loadGame(world);
+  // A loaded save may sit on a later day: re-read today's schedule so
+  // the forecast almanac and the played weather agree from cast one.
+  const today = phaseForecast(world.day, world.phase);
+  world.weather = today.weather;
+  world.ventActivity = today.ventLevel;
   setAudioPhase(world.phase);
   return world;
 }
@@ -86,8 +92,11 @@ export function advancePhase(world, steps = 1) {
     world.catchesToday = 0;
     dealQuest(world);
   }
-  const roll = world.rng();
-  world.weather = roll < 0.52 ? "clear" : roll < 0.72 ? "breeze" : roll < 0.88 ? "steam" : "squall";
+  // Weather and vent temper come from the Crater Forecast schedule,
+  // so the almanac the player read three phases ago comes true.
+  const scheduled = phaseForecast(world.day, world.phase);
+  world.weather = scheduled.weather;
+  world.ventActivity = scheduled.ventLevel;
   setAudioPhase(world.phase);
   sfx.phaseChange();
   const label = { morning: "First Light", noon: "High Noon", afternoon: "Coral Afternoon", night: "Starlit Night" }[world.phase];
@@ -105,20 +114,23 @@ export function updateClock(world, dt) {
 // relocates after every eruption so the sweet spot keeps moving.
 export function updateVent(world, dt) {
   const vent = world.vent;
+  // Forecast vent level sets the tempo: a Vent Rush-prone phase (2)
+  // erupts sooner and longer; a calm-vent phase (0) mostly simmers.
+  const level = world.ventActivity ?? 1;
   vent.timer -= dt;
   if (vent.timer > 0) return;
   if (vent.state === "calm") {
     vent.state = "rumbling";
-    vent.timer = 3.2;
+    vent.timer = [4.2, 3.2, 2.4][level];
   } else if (vent.state === "rumbling") {
     vent.state = "erupting";
-    vent.timer = 6;
+    vent.timer = [4.5, 6, 8.5][level];
     sfx.vent();
     splash(world, vent.x, SURFACE_Y, 26, 1.4);
     toast(world, "VENT RUSH! Cast into the bubbles — rare fish rising!");
   } else {
     vent.state = "calm";
-    vent.timer = 7 + world.rng() * 6;
+    vent.timer = [11, 7, 3.5][level] + world.rng() * [6, 6, 3][level];
     vent.x = 540 + world.rng() * 640;
   }
 }
@@ -126,18 +138,33 @@ export function updateVent(world, dt) {
 export function seedAmbient(world) {
   const rng = makeRng(20261214 + SPOTS[world.spotIndex].seed);
   const a = world.ambient;
+  // Three depth layers of ambient life: a far school of small fry, a
+  // mid-water drift, and a few big near silhouettes. The lake should
+  // look inhabited at thumbnail size, not dotted.
   a.fish = [];
-  for (let i = 0; i < 9; i++) {
-    const species = SPECIES[Math.floor(rng() * 10)];
-    a.fish.push({
-      species,
-      x: 430 + rng() * 800,
-      y: SURFACE_Y + 60 + rng() * 280,
-      size: 34 + rng() * 46,
-      dir: rng() < 0.5 ? 1 : -1,
-      speed: 14 + rng() * 26,
-      phase: rng() * Math.PI * 2,
-    });
+  const layers = [
+    { count: 13, y0: 40, y1: 126, size0: 26, size1: 44, alpha: 0.55, speed: 30 },
+    { count: 10, y0: 136, y1: 236, size0: 46, size1: 72, alpha: 0.82, speed: 22 },
+    { count: 6, y0: 244, y1: 322, size0: 76, size1: 112, alpha: 0.97, speed: 15 },
+  ];
+  // Bright species for ambient life; the dark hunters stay special.
+  const bright = [0, 1, 3, 4, 5, 7, 8, 9, 13, 14];
+  for (const layer of layers) {
+    const schoolDir = rng() < 0.5 ? 1 : -1;
+    const schoolX = 520 + rng() * 560;
+    for (let i = 0; i < layer.count; i++) {
+      const species = SPECIES[bright[Math.floor(rng() * bright.length)]];
+      a.fish.push({
+        species,
+        x: Math.max(420, Math.min(1250, schoolX + (rng() - 0.5) * 640)),
+        y: SURFACE_Y + layer.y0 + rng() * (layer.y1 - layer.y0),
+        size: layer.size0 + rng() * (layer.size1 - layer.size0),
+        dir: rng() < 0.78 ? schoolDir : -schoolDir,
+        speed: layer.speed * (0.7 + rng() * 0.7),
+        phase: rng() * Math.PI * 2,
+        alpha: layer.alpha,
+      });
+    }
   }
   a.birds = [];
   for (let i = 0; i < 5; i++) {

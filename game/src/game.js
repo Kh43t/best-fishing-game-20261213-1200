@@ -299,11 +299,18 @@ function updateFight(world, dt) {
   fight.tension = clamp(fight.tension, 4, fight.tensionCap + 6);
   fight.distance = clamp(fight.distance, 0, 1);
 
-  // Counter-surges: the fish lunges left or right; answer with A or D.
+  // Counter-surges: the fish lunges left or right; answer with A/D,
+  // a click on that side of the lake, or by holding the mouse in the
+  // outer third on that side (so mouse-only players can reel and
+  // counter without ever touching the keyboard).
   if (fight.surgeDir) {
     fight.counterTimer -= dt;
-    const pressedLeft = input.pressed("KeyA") || input.pressed("ArrowLeft");
-    const pressedRight = input.pressed("KeyD") || input.pressed("ArrowRight");
+    const mouseLeft = (input.mouse.pressed && input.mouse.x < 640)
+      || (input.mouse.down && input.mouse.x < 427);
+    const mouseRight = (input.mouse.pressed && input.mouse.x >= 640)
+      || (input.mouse.down && input.mouse.x > 853);
+    const pressedLeft = input.pressed("KeyA") || input.pressed("ArrowLeft") || mouseLeft;
+    const pressedRight = input.pressed("KeyD") || input.pressed("ArrowRight") || mouseRight;
     const correct = (fight.surgeDir < 0 && pressedLeft) || (fight.surgeDir > 0 && pressedRight);
     const wrong = (fight.surgeDir < 0 && pressedRight) || (fight.surgeDir > 0 && pressedLeft);
     if (correct) {

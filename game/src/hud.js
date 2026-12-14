@@ -5,9 +5,9 @@
 
 import {
   VIEW, PHASE_LABEL, WEATHER_LABEL, SPOTS, RARITY, QUESTS,
-  isPrismHour, marketMult, specialBaitById, clamp,
+  isPrismHour, marketMult, specialBaitById, clamp, craterForecast,
 } from "./config.js";
-import { spotOf } from "./world.js";
+import { spotOf, haulWeight } from "./world.js";
 
 export const SPOT_TABS = SPOTS.map((spot, i) => ({
   spot, x: 24 + i * 172, y: 16, w: 160, h: 44,
@@ -39,6 +39,10 @@ export function drawHud(ctx, world) {
     return;
   }
   if (world.mode === "title") return;
+  // An open panel owns the screen: no HUD pills bleeding out from
+  // behind the logbook/shop backing. Panel subtitles carry the
+  // numbers (coins, haul, market) instead.
+  if (world.panel && !world.paused) return;
 
   // Spot tabs (clickable, keys 1-3).
   for (const tab of SPOT_TABS) {
@@ -66,6 +70,8 @@ export function drawHud(ctx, world) {
       { size: 15.5, weight: 800, color: "#ffd9ec", align: "center" });
   }
 
+  drawForecast(ctx, world);
+
   // Quest chip under the spot tabs (hidden while a panel is open so it
   // never bleeds through the panel backing).
   if (!world.panel) {
@@ -80,18 +86,18 @@ export function drawHud(ctx, world) {
   // Event banners: Prism Hour and the vent state.
   let bannerY = 118;
   if (!world.panel && isPrismHour(world)) {
-    pill(ctx, VIEW.width / 2 - 252, bannerY, 504, 42, "rgba(122,32,92,0.88)");
-    text(ctx, "🌈 PRISM HOUR — catches pay x1.5, rare fish bold!", VIEW.width / 2, bannerY + 22,
-      { size: 18, weight: 800, color: "#ffe9f8", align: "center" });
+    pill(ctx, 368, bannerY, 464, 42, "rgba(122,32,92,0.88)");
+    text(ctx, "🌈 PRISM HOUR — catches pay x1.5, rare fish bold!", 600, bannerY + 22,
+      { size: 17.5, weight: 800, color: "#ffe9f8", align: "center" });
     bannerY += 50;
   }
   if (!world.panel && world.vent.state === "erupting") {
-    pill(ctx, VIEW.width / 2 - 252, bannerY, 504, 42, "rgba(190,52,20,0.92)");
-    text(ctx, "♨ VENT RUSH — cast into the bubbles!", VIEW.width / 2, bannerY + 22,
+    pill(ctx, 368, bannerY, 464, 42, "rgba(190,52,20,0.92)");
+    text(ctx, "♨ VENT RUSH — cast into the bubbles!", 600, bannerY + 22,
       { size: 19, weight: 800, align: "center" });
   } else if (!world.panel && world.vent.state === "rumbling") {
-    pill(ctx, VIEW.width / 2 - 212, bannerY, 424, 38, "rgba(120,90,4,0.88)");
-    text(ctx, "♨ The vent is rumbling…", VIEW.width / 2, bannerY + 20,
+    pill(ctx, 388, bannerY, 424, 38, "rgba(120,90,4,0.88)");
+    text(ctx, "♨ The vent is rumbling…", 600, bannerY + 20,
       { size: 17, weight: 800, color: "#fff3b0", align: "center" });
   }
 
@@ -128,7 +134,7 @@ export function drawHud(ctx, world) {
   // Bottom controls hint (kept clear of the fight/charge meters).
   if (!world.panel && ["aim", "cast", "wait", "bite"].includes(world.mode)) {
     pill(ctx, VIEW.width / 2 - 430, VIEW.height - 44, 860, 34, "rgba(4,42,64,0.72)");
-    text(ctx, "Hold SPACE / mouse: charge cast · release in the green sweet spot · SPACE on the ! · hold to reel, A/D counters",
+    text(ctx, "Hold SPACE / mouse: charge cast · release in the green sweet spot · SPACE on the ! · A/D or click-hold a side counters surges",
       VIEW.width / 2, VIEW.height - 26, { size: 14.5, weight: 600, color: "#dff6ff", align: "center" });
     text(ctx, "L logbook · B shop · Q bait · 1-3 spot · P pause · M mute",
       VIEW.width / 2, VIEW.height - 62, { size: 13.5, weight: 600, color: "rgba(230,250,255,0.85)", align: "center" });
@@ -140,6 +146,49 @@ export function drawHud(ctx, world) {
     text(ctx, "PAUSED", VIEW.width / 2, 320, { size: 58, weight: 900, align: "center" });
     text(ctx, "P or ESC to keep fishing", VIEW.width / 2, 372, { size: 20, weight: 700, align: "center" });
   }
+}
+
+// Crater Forecast almanac: the next three phases exactly as the world
+// will play them (weather, Mineral Market rate, vent temper, Prism
+// Hour). Plan the sell, the special bait and the legendary hunt here.
+const PHASE_SHORT = { morning: "First Light", noon: "High Noon", afternoon: "Coral Aft.", night: "Night" };
+const WEATHER_SHORT = { clear: "☀ Clear", breeze: "≋ Breeze", steam: "♨ Steam", squall: "🌧 Squall" };
+function drawForecast(ctx, world) {
+  const x = 884;
+  const y = 114;
+  const w = 372;
+  const h = 98;
+  ctx.save();
+  ctx.fillStyle = "rgba(4,42,64,0.82)";
+  ctx.strokeStyle = "rgba(160,240,255,0.55)";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 16);
+  ctx.fill();
+  ctx.stroke();
+  text(ctx, "🔭 CRATER FORECAST", x + 16, y + 19,
+    { size: 15.5, weight: 900, color: "#a8ecff" });
+  text(ctx, "next 3 phases", x + w - 16, y + 19,
+    { size: 13, weight: 700, color: "rgba(220,245,255,0.75)", align: "right" });
+  craterForecast(world, 3).forEach((fc, i) => {
+    const cx = x + 12 + i * 120;
+    if (i > 0) {
+      ctx.strokeStyle = "rgba(160,240,255,0.3)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, y + 34);
+      ctx.lineTo(cx - 6, y + h - 10);
+      ctx.stroke();
+    }
+    text(ctx, `${PHASE_SHORT[fc.phase]}${fc.day > world.day ? " +1d" : ""}${fc.prism ? " 🌈" : ""}`,
+      cx + 54, y + 45, { size: 14.5, weight: 900, align: "center" });
+    text(ctx, WEATHER_SHORT[fc.weather], cx + 54, y + 65,
+      { size: 13.5, weight: 700, color: "#dff6ff", align: "center" });
+    text(ctx, `x${fc.market.toFixed(2)}  ${"♨".repeat(fc.ventLevel + 1)}`,
+      cx + 54, y + 84,
+      { size: 14.5, weight: 900, color: fc.market >= 1.4 ? "#ffe14d" : "#5ff2b0", align: "center" });
+  });
+  ctx.restore();
 }
 
 function drawPowerMeter(ctx, world) {
@@ -192,23 +241,23 @@ function drawBitePrompt(ctx, world) {
 
 function drawFightMeters(ctx, world) {
   const fight = world.fight;
-  const w = 620;
+  const w = 680;
   const x = VIEW.width / 2 - w / 2;
-  const y = VIEW.height - 176;
-  pill(ctx, x - 20, y - 52, w + 40, 128, "rgba(4,42,64,0.88)");
+  const y = VIEW.height - 168;
+  pill(ctx, x - 22, y - 56, w + 44, 136, "rgba(4,42,64,0.9)");
   text(ctx, `${fight.species.name} — ${fight.specimen.weight.toFixed(1)} kg`,
-    VIEW.width / 2, y - 28, { size: 21, weight: 900, color: RARITY[fight.species.rarity].color, align: "center" });
+    VIEW.width / 2, y - 30, { size: 23, weight: 900, color: RARITY[fight.species.rarity].color, align: "center" });
 
-  // Tension bar with danger zone.
+  // Tension bar with danger zone — thick enough to read at a glance.
   const cap = fight.tensionCap;
   const frac = clamp(fight.tension / cap, 0, 1);
-  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
   ctx.beginPath();
-  ctx.roundRect(x, y, w, 28, 14);
+  ctx.roundRect(x, y, w, 36, 18);
   ctx.fill();
-  ctx.fillStyle = "rgba(255,60,60,0.55)";
+  ctx.fillStyle = "rgba(255,60,60,0.6)";
   ctx.beginPath();
-  ctx.roundRect(x + w * 0.78, y, w * 0.22, 28, 10);
+  ctx.roundRect(x + w * 0.78, y, w * 0.22, 36, 12);
   ctx.fill();
   const grad = ctx.createLinearGradient(x, 0, x + w, 0);
   grad.addColorStop(0, "#2fe8dc");
@@ -216,34 +265,39 @@ function drawFightMeters(ctx, world) {
   grad.addColorStop(1, "#ff3c3c");
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.roundRect(x, y, Math.max(18, frac * w), 28, 14);
+  ctx.roundRect(x, y, Math.max(20, frac * w), 36, 18);
   ctx.fill();
-  text(ctx, frac > 0.78 ? "⚠ EASE OFF — LINE ABOUT TO SNAP!" : "LINE TENSION — hold SPACE to reel, release to cool",
-    VIEW.width / 2, y + 15, { size: 15.5, weight: 900, color: frac > 0.78 ? "#ffffff" : "#06303e", align: "center" });
+  ctx.strokeStyle = "rgba(255,255,255,0.65)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 36, 18);
+  ctx.stroke();
+  text(ctx, frac > 0.78 ? "⚠ EASE OFF — LINE ABOUT TO SNAP!" : "LINE TENSION — hold SPACE / mouse to reel, release to cool",
+    VIEW.width / 2, y + 19, { size: 16.5, weight: 900, color: frac > 0.78 ? "#ffffff" : "#06303e", align: "center" });
 
   // Fish stamina bar.
-  const sy = y + 40;
-  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  const sy = y + 48;
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
   ctx.beginPath();
-  ctx.roundRect(x, sy, w, 20, 10);
+  ctx.roundRect(x, sy, w, 24, 12);
   ctx.fill();
   ctx.fillStyle = "#5ff2b0";
   ctx.beginPath();
-  ctx.roundRect(x, sy, Math.max(12, (fight.stamina / 100) * w), 20, 10);
+  ctx.roundRect(x, sy, Math.max(14, (fight.stamina / 100) * w), 24, 12);
   ctx.fill();
-  text(ctx, `FISH STAMINA ${Math.ceil(fight.stamina)}%`, VIEW.width / 2, sy + 11,
-    { size: 13.5, weight: 900, color: "#06402a", align: "center" });
+  text(ctx, `FISH STAMINA ${Math.ceil(fight.stamina)}%`, VIEW.width / 2, sy + 13,
+    { size: 14.5, weight: 900, color: "#06402a", align: "center" });
 
-  // Counter-surge prompt.
+  // Counter-surge prompt: keyboard AND mouse, side named in words.
   if (fight.surgeDir) {
-    const key = fight.surgeDir < 0 ? "A" : "D";
-    const arrow = fight.surgeDir < 0 ? "◀" : "▶";
-    const pulse = 1 + Math.sin(world.time * 14) * 0.06;
+    const left = fight.surgeDir < 0;
+    const pulse = 1 + Math.sin(world.time * 14) * 0.05;
     ctx.save();
-    ctx.translate(VIEW.width / 2, 196);
+    ctx.translate(600, 252);
     ctx.scale(pulse, pulse);
-    pill(ctx, -230, -30, 460, 60, "rgba(190,52,20,0.94)");
-    text(ctx, `${arrow} SURGE! Press ${key} ${arrow}`, 0, 2, { size: 30, weight: 900, align: "center" });
+    pill(ctx, -272, -34, 544, 68, "rgba(190,52,20,0.95)");
+    text(ctx, left ? "◀ SURGE!  A  /  click-hold LEFT ◀" : "▶ SURGE!  D  /  click-hold RIGHT ▶",
+      0, 2, { size: 29, weight: 900, align: "center" });
     ctx.restore();
   }
 }
@@ -285,27 +339,44 @@ function drawCaughtCard(ctx, world) {
   ctx.restore();
 }
 
-// Cover treatment: huge title, one nameplate, nothing else. The fish is
-// the subject; the HUD gets out of the way.
+// Cover treatment: huge title, the systems named under it, a
+// legendary nameplate with today's catch counter, and one forecast
+// chip. The fish and the angler are the subjects; every word sells a
+// system that is really in the game.
 function drawCinematic(ctx, world) {
   ctx.save();
-  ctx.shadowColor = "rgba(0,50,80,0.55)";
+  ctx.shadowColor = "rgba(0,50,80,0.6)";
   ctx.shadowBlur = 14;
   ctx.shadowOffsetY = 5;
-  text(ctx, "CALDERA CATCH", VIEW.width / 2, 74,
-    { size: 92, weight: 900, color: "#ffffff", align: "center" });
-  ctx.shadowBlur = 8;
-  text(ctx, "Fishing the turquoise crater lake", VIEW.width / 2, 132,
-    { size: 27, weight: 800, color: "#e8fbff", align: "center" });
+  text(ctx, "CALDERA CATCH", 668, 66,
+    { size: 88, weight: 900, color: "#ffffff", align: "center" });
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(4,52,78,0.58)";
+  ctx.beginPath();
+  ctx.roundRect(340, 98, 656, 76, 22);
+  ctx.fill();
+  ctx.shadowBlur = 9;
+  text(ctx, "18 species · 3 waters · Vent Rush · Prism Hour", 668, 122,
+    { size: 27, weight: 900, color: "#e8fbff", align: "center" });
+  text(ctx, "living Mineral Market · Crater Forecast almanac", 668, 154,
+    { size: 21, weight: 800, color: "#ffe9a8", align: "center" });
   ctx.restore();
+
+  // Mini forecast chip over the lower terraces.
+  const next = craterForecast(world, 1)[0];
+  pill(ctx, 18, VIEW.height - 100, 238, 76, "rgba(4,42,64,0.88)");
+  text(ctx, "🔭 CRATER FORECAST", 137, VIEW.height - 78,
+    { size: 15, weight: 900, color: "#a8ecff", align: "center" });
+  text(ctx, `${PHASE_SHORT[next.phase]} · x${next.market.toFixed(2)} ${"♨".repeat(next.ventLevel + 1)}`,
+    137, VIEW.height - 50, { size: 16, weight: 800, color: "#ffe14d", align: "center" });
 
   if (world.coverFish) {
     const species = world.coverFish;
-    pill(ctx, VIEW.width / 2 - 330, VIEW.height - 104, 660, 76, "rgba(4,52,78,0.88)");
-    text(ctx, `★ LEGENDARY ★  ${species.name}`, VIEW.width / 2, VIEW.height - 78,
-      { size: 31, weight: 900, color: "#ffe14d", align: "center" });
-    text(ctx, "Vent Rush + Prism Hour — the Crownfish breaches!",
-      VIEW.width / 2, VIEW.height - 44, { size: 18, weight: 700, color: "#dff6ff", align: "center" });
+    pill(ctx, 272, VIEW.height - 108, 768, 88, "rgba(4,52,78,0.9)");
+    text(ctx, `★ LEGENDARY ★  ${species.name} — 9.8 kg`, 656, VIEW.height - 80,
+      { size: 33, weight: 900, color: "#ffe14d", align: "center" });
+    text(ctx, `Caught today: ${world.catchesToday} · ${haulWeight(world).toFixed(1)} kg · Market x${marketMult(world).toFixed(2)} · Vent Rush + Prism Hour!`,
+      656, VIEW.height - 42, { size: 19, weight: 800, color: "#dff6ff", align: "center" });
   }
 }
 
@@ -320,7 +391,7 @@ export function drawTitle(ctx, world) {
   text(ctx, "CALDERA CATCH", VIEW.width / 2, 150,
     { size: 104, weight: 900, color: "#ffffff", align: "center" });
   ctx.shadowBlur = 8;
-  text(ctx, "Fishing the turquoise crater lake — vent rushes, prism hours, legendary crowns",
+  text(ctx, "18 species · 3 waters · Vent Rush · Prism Hour · living market · forecast almanac",
     VIEW.width / 2, 218, { size: 23, weight: 800, color: "#e8fbff", align: "center" });
   ctx.restore();
 
@@ -328,10 +399,10 @@ export function drawTitle(ctx, world) {
   const lines = [
     "Hold SPACE to charge, release in the green sweet spot to cast.",
     "Press SPACE the instant the ! pops — fast hands hook PERFECT.",
-    "Hold to reel, ease off before the line snaps, A/D counters surges.",
+    "Hold to reel, ease off before the line snaps; A/D or click-hold a side counters surges.",
     "Cast into an erupting VENT for a rush of rare fish.",
-    "Sell the haul when the Mineral Market peaks (Coral Afternoon x1.45).",
-    "14 species · 3 spots · logbook, Rim Shop, quests, legendaries.",
+    "Read the Crater Forecast: sell when the Mineral Market peaks (Coral Afternoon x1.45).",
+    "18 species · 3 waters · logbook, Rim Shop, quests, 2 gated legendaries.",
   ];
   lines.forEach((line, i) => {
     text(ctx, line, VIEW.width / 2, 300 + i * 29,

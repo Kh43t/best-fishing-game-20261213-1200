@@ -5,8 +5,10 @@
 
 import {
   VIEW, SURFACE_Y, PIER, PALETTES, SPOTS, isPrismHour, makeRng, clamp, lerp,
+  marketMult,
 } from "./config.js";
 import { drawFish } from "./fishart.js";
+import { SPECIES } from "./species.js";
 import { spotOf } from "./world.js";
 
 export function drawScene(ctx, world) {
@@ -320,10 +322,10 @@ function drawUnderwater(ctx, world, pal) {
     }
   }
 
-  // Ambient fish drifting through the cross-section.
+  // Ambient fish in three depth layers (far fry pale, near fish bold).
   for (const fish of world.ambient.fish) {
     drawFish(ctx, fish.species, fish.x, fish.y + Math.sin(fish.phase * 0.6) * 5,
-      fish.size, fish.dir, fish.phase, { alpha: 0.88 });
+      fish.size, fish.dir, fish.phase, { alpha: fish.alpha ?? 0.88 });
   }
 
   // Bubbles.
@@ -389,6 +391,13 @@ function drawTerraces(ctx, world, pal) {
     ctx.fillRect(step.x, step.y, step.w, 7);
     ctx.fillStyle = "rgba(120,150,140,0.35)";
     ctx.fillRect(step.x, step.y + 7, step.w, 5);
+    // Mineral strata bands so the terrace faces are never blank beige.
+    const bandColors = ["rgba(255,122,89,0.4)", "rgba(47,200,190,0.32)", "rgba(255,210,63,0.45)"];
+    bandColors.forEach((color, b) => {
+      ctx.fillStyle = color;
+      const by = step.y + 26 + b * 24;
+      if (by < step.y + step.h - 6) ctx.fillRect(step.x, by, step.w, 7);
+    });
   });
   // Terrace pools.
   for (const [px, py, pr] of [[92, PIER.deckY + 52, 62], [70, PIER.deckY + 140, 48], [52, PIER.deckY + 232, 38]]) {
@@ -406,6 +415,8 @@ function drawTerraces(ctx, world, pal) {
     ctx.ellipse(px, py, pr * 0.55, pr * 0.16, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
+  drawTerraceProps(ctx, world, pal);
+
   // Deck planks over the top step.
   ctx.fillStyle = "#b07a4a";
   ctx.fillRect(120, PIER.deckY - 8, PIER.deckEndX - 108, 10);
@@ -415,20 +426,20 @@ function drawTerraces(ctx, world, pal) {
   ctx.fillRect(PIER.deckEndX - 16, PIER.deckY, 12, 74);
   ctx.fillRect(196, PIER.deckY, 12, 58);
 
-  // Coral umbrella.
+  // Coral umbrella, tucked left so it never hides behind the angler.
   ctx.strokeStyle = "#7a4a2a";
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.moveTo(128, PIER.deckY - 6);
-  ctx.lineTo(142, PIER.deckY - 118);
+  ctx.moveTo(96, PIER.deckY - 6);
+  ctx.lineTo(106, PIER.deckY - 104);
   ctx.stroke();
   for (let i = 0; i < 6; i++) {
     ctx.fillStyle = i % 2 ? "#ff7a59" : "#ffffff";
     ctx.beginPath();
-    ctx.moveTo(142, PIER.deckY - 122);
+    ctx.moveTo(106, PIER.deckY - 108);
     const a0 = Math.PI + (i / 6) * Math.PI;
     const a1 = Math.PI + ((i + 1) / 6) * Math.PI;
-    ctx.arc(142, PIER.deckY - 112, 86, a0, a1);
+    ctx.arc(106, PIER.deckY - 100, 66, a0, a1);
     ctx.closePath();
     ctx.fill();
   }
@@ -472,6 +483,118 @@ function drawTerraces(ctx, world, pal) {
   ctx.font = "700 12px system-ui, sans-serif";
   ctx.fillStyle = "#ff5a3c";
   ctx.fillText("CALDERA CATCH", 81, PIER.deckY - 100);
+  ctx.restore();
+}
+
+// Terrace life: a little Mineral Market stall with today's live rate
+// on its board, fish crates, barrels, crystal plants and a minnow
+// leaping in the middle pool. The left third earns its pixels.
+function drawTerraceProps(ctx, world, pal) {
+  const t = world.time;
+  ctx.save();
+  ctx.lineCap = "round";
+
+  // Crates and a barrel under the pier (top band, right side).
+  for (const [cx, cy] of [[252, 362], [302, 362], [277, 330]]) {
+    ctx.fillStyle = "#b07a4a";
+    ctx.fillRect(cx, cy, 46, 34);
+    ctx.strokeStyle = "rgba(90,55,25,0.7)";
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(cx, cy, 46, 34);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy); ctx.lineTo(cx + 46, cy + 34);
+    ctx.moveTo(cx + 46, cy); ctx.lineTo(cx, cy + 34);
+    ctx.stroke();
+  }
+  drawFish(ctx, SPECIES[4], 275, 326, 44, 1, t * 3, {});
+  ctx.fillStyle = "#0a8aa8";
+  ctx.beginPath();
+  ctx.roundRect(196, 356, 38, 44, 8);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.fillRect(196, 368, 38, 6);
+  ctx.fillRect(196, 386, 38, 6);
+
+  // Mineral Market stall on the second terrace band.
+  const stallX = 138;
+  const stallY = PIER.deckY + 86; // 408
+  ctx.fillStyle = "#7a4a2a";
+  ctx.fillRect(stallX + 6, stallY + 30, 7, 56);
+  ctx.fillRect(stallX + 128, stallY + 30, 7, 56);
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 ? "#ff7a59" : "#fff8e6";
+    ctx.beginPath();
+    ctx.moveTo(stallX - 6 + i * 26, stallY + 34);
+    ctx.lineTo(stallX + 7 + i * 26, stallY + 8);
+    ctx.lineTo(stallX + 20 + i * 26, stallY + 34);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = "#8a5c33";
+  ctx.fillRect(stallX, stallY + 62, 142, 12);
+  ctx.fillStyle = "#dff6ff";
+  ctx.fillRect(stallX + 4, stallY + 54, 134, 10);
+  drawFish(ctx, SPECIES[5], stallX + 36, stallY + 52, 52, 1, t * 2, {});
+  drawFish(ctx, SPECIES[1], stallX + 92, stallY + 52, 46, -1, t * 2 + 2, {});
+  // Live market rate board.
+  ctx.fillStyle = "#07304f";
+  ctx.beginPath();
+  ctx.roundRect(stallX + 18, stallY + 74, 106, 24, 7);
+  ctx.fill();
+  ctx.fillStyle = "#ffe14d";
+  ctx.font = "900 15px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`MARKET x${marketMult(world).toFixed(2)}`, stallX + 71, stallY + 87);
+
+  // Crystal plants + leaping minnow by the middle pool (third band).
+  for (const [px, py, s] of [[150, 566, 1], [186, 578, 0.7], [122, 582, 0.55]]) {
+    ctx.fillStyle = "rgba(140,240,255,0.9)";
+    ctx.beginPath();
+    ctx.moveTo(px - 10 * s, py);
+    ctx.lineTo(px, py - 44 * s);
+    ctx.lineTo(px + 11 * s, py);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,138,226,0.85)";
+    ctx.beginPath();
+    ctx.moveTo(px, py - 44 * s);
+    ctx.lineTo(px + 11 * s, py);
+    ctx.lineTo(px + 2 * s, py);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const leap = Math.abs(Math.sin(t * 2.2));
+  drawFish(ctx, SPECIES[3], 70, PIER.deckY + 132 - leap * 30, 40, 1, t * 8,
+    { angle: -0.5 + leap * 0.7 });
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.ellipse(70, PIER.deckY + 140, 20 + leap * 14, 5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Bottom band: potted coral, a creel with tails up, stacked crates.
+  ctx.fillStyle = "#c22e4a";
+  ctx.beginPath();
+  ctx.moveTo(18, 668); ctx.lineTo(62, 668); ctx.lineTo(55, 706); ctx.lineTo(25, 706);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#ff6b9d";
+  ctx.lineWidth = 4;
+  for (let b = -2; b <= 2; b++) {
+    ctx.beginPath();
+    ctx.moveTo(40, 668);
+    ctx.quadraticCurveTo(40 + b * 10, 640, 40 + b * 16, 618 + Math.abs(b) * 8);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#b07a4a";
+  ctx.fillRect(84, 664, 52, 40);
+  ctx.strokeStyle = "rgba(90,55,25,0.7)";
+  ctx.lineWidth = 2.4;
+  ctx.strokeRect(84, 664, 52, 40);
+  drawFish(ctx, SPECIES[0], 100, 656, 38, 1, t * 4, { angle: -0.9 });
+  drawFish(ctx, SPECIES[6], 124, 652, 42, -1, t * 4 + 1, { angle: 0.9 });
+  void pal;
   ctx.restore();
 }
 
@@ -608,7 +731,19 @@ function drawAngler(ctx, world) {
   const headX = shoulderX + lean * 46;
   const headY = shoulderY - 30;
 
+  // The angler is the human subject: drawn big, bigger still on the
+  // cinematic cover. Scaling about the feet keeps the deck contact;
+  // the rod tip is converted into local space so the blank still
+  // lands exactly where the line painter expects it.
+  const scale = world.cinematic ? 1.58 : 1.32;
   ctx.save();
+  ctx.translate(x, feetY);
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -feetY);
+  ctx.fillStyle = "rgba(90,60,30,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(x + 4, feetY + 5, 44, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
@@ -638,7 +773,11 @@ function drawAngler(ctx, world) {
   ctx.fill();
 
   // Back arm.
-  const tip = rodTip(world);
+  const tipRaw = rodTip(world);
+  const tip = {
+    x: x + (tipRaw.x - x) / scale,
+    y: feetY + (tipRaw.y - feetY) / scale,
+  };
   const handX = shoulderX + 44;
   const handY = shoulderY + 26 - crouch * 0.4;
   ctx.strokeStyle = "#a06a42";

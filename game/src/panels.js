@@ -4,13 +4,14 @@
 
 import {
   UPGRADES, SPECIAL_BAITS, RARITY, BAIT_NAMES, marketMult, specialBaitById,
+  craterForecast, PHASE_LABEL,
 } from "./config.js";
 import { SPECIES } from "./species.js";
 import { drawFish } from "./fishart.js";
 import { haulValue, haulWeight, saveGame, toast } from "./world.js";
 import { sfx } from "./audio.js";
 
-export const PANEL = { x: 226, y: 80, w: 828, h: 580 };
+export const PANEL = { x: 190, y: 54, w: 900, h: 612 };
 
 function panelShell(ctx, title, subtitle) {
   const { x, y, w, h } = PANEL;
@@ -40,46 +41,64 @@ function panelShell(ctx, title, subtitle) {
 export function drawPanel(ctx, world) {
   if (world.panel === "log") drawLog(ctx, world);
   else if (world.panel === "shop") drawShop(ctx, world);
+  // Buy/sell feedback rides over the panel (the HUD layer is hidden
+  // while a panel owns the screen).
+  if (world.panel && world.toastMsg && world.time < world.toastMsg.until) {
+    ctx.save();
+    ctx.fillStyle = "rgba(6,80,60,0.95)";
+    ctx.strokeStyle = "rgba(140,255,200,0.8)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(310, 668, 660, 40, 20);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 16.5px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(world.toastMsg.text, 640, 689);
+    ctx.restore();
+  }
 }
 
 function drawLog(ctx, world) {
   const recorded = SPECIES.filter((s) => world.log[s.id]?.count > 0).length;
-  panelShell(ctx, "Crater Logbook",
-    `Species recorded ${recorded}/${SPECIES.length} · Today's haul: ${world.haul.length} fish, ${haulWeight(world).toFixed(1)} kg, ${haulValue(world)} coins`);
+  panelShell(ctx, "Crater Logbook — 18 species",
+    `Recorded ${recorded}/${SPECIES.length} · Today's haul: ${world.haul.length} fish · ${haulWeight(world).toFixed(1)} kg · ${haulValue(world)} coins · Caught today: ${world.catchesToday}`);
   const { x, y, w } = PANEL;
   const colW = (w - 72) / 2;
   SPECIES.forEach((species, i) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
     const rx = x + 24 + col * (colW + 24);
-    const ry = y + 100 + row * 60;
+    const ry = y + 100 + row * 52;
     const entry = world.log[species.id];
     ctx.save();
-    ctx.fillStyle = entry?.count ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.04)";
+    ctx.fillStyle = entry?.count ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.04)";
     ctx.beginPath();
-    ctx.roundRect(rx, ry, colW, 52, 12);
+    ctx.roundRect(rx, ry, colW, 46, 12);
     ctx.fill();
     if (entry?.count) {
-      drawFish(ctx, species, rx + 52, ry + 27, 58, 1, world.time * 5 + i, {});
+      drawFish(ctx, species, rx + 48, ry + 24, 52, 1, world.time * 5 + i, {});
     } else {
-      ctx.fillStyle = "rgba(220,245,255,0.35)";
+      ctx.fillStyle = "rgba(220,245,255,0.4)";
       ctx.font = "800 26px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("?", rx + 52, ry + 27);
+      ctx.fillText("?", rx + 48, ry + 24);
     }
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = entry?.count ? "#ffffff" : "rgba(220,245,255,0.55)";
-    ctx.font = "800 18px system-ui, sans-serif";
-    ctx.fillText(entry?.count ? species.name : "Undiscovered", rx + 104, ry + 17);
+    ctx.fillStyle = entry?.count ? "#ffffff" : "rgba(220,245,255,0.6)";
+    ctx.font = "800 17.5px system-ui, sans-serif";
+    ctx.fillText(entry?.count ? species.name : "Undiscovered", rx + 94, ry + 15);
     ctx.fillStyle = RARITY[species.rarity].color;
-    ctx.font = "700 14px system-ui, sans-serif";
+    ctx.font = "700 13.5px system-ui, sans-serif";
     const stars = "★".repeat(species.rarity + 1);
     const record = entry?.count
       ? `${stars} ${RARITY[species.rarity].label} · x${entry.count} · best ${entry.bestKg.toFixed(1)} kg / ${entry.bestCm} cm`
       : `${stars} ${RARITY[species.rarity].label} · not yet caught`;
-    ctx.fillText(record, rx + 104, ry + 38);
+    ctx.fillText(record, rx + 94, ry + 34);
     ctx.restore();
   });
   ctx.save();
@@ -96,19 +115,19 @@ export function shopRows() {
   const { x, y, w } = PANEL;
   const rows = [];
   UPGRADES.forEach((upgrade, i) => {
-    rows.push({ kind: "upgrade", id: upgrade.id, key: String(i + 1), x: x + 24, y: y + 98 + i * 56, w: w - 48, h: 48 });
+    rows.push({ kind: "upgrade", id: upgrade.id, key: String(i + 1), x: x + 24, y: y + 100 + i * 57, w: w - 48, h: 50 });
   });
   SPECIAL_BAITS.forEach((bait, i) => {
-    rows.push({ kind: "bait", id: bait.id, key: String(i + 6), x: x + 24, y: y + 98 + (5 + i) * 56, w: w - 48, h: 48 });
+    rows.push({ kind: "bait", id: bait.id, key: String(i + 6), x: x + 24, y: y + 100 + (5 + i) * 57, w: w - 48, h: 50 });
   });
-  rows.push({ kind: "sell", id: "sell", key: "Enter", x: x + 24, y: y + 98 + 7 * 56, w: w - 48, h: 48 });
+  rows.push({ kind: "sell", id: "sell", key: "Enter", x: x + 24, y: y + 100 + 7 * 57, w: w - 48, h: 54 });
   return rows;
 }
 
 function drawShop(ctx, world) {
   const mult = marketMult(world);
-  panelShell(ctx, "Rim Shop",
-    `Coins ${world.coins} · Mineral Market x${mult.toFixed(2)} · bait on hook: ${BAIT_NAMES[world.upgrades.bait]}`);
+  panelShell(ctx, "Rim Shop — living Mineral Market",
+    `◉ ${world.coins} coins · Market x${mult.toFixed(2)} · haul ${world.haul.length} fish / ${haulWeight(world).toFixed(1)} kg · bait: ${BAIT_NAMES[world.upgrades.bait]}`);
   const rows = shopRows();
   for (const row of rows) {
     ctx.save();
@@ -181,17 +200,17 @@ function drawShop(ctx, world) {
       const base = haulValue(world);
       const payout = Math.round(base * mult);
       ctx.fillStyle = "#ffffff";
-      ctx.font = "800 21px system-ui, sans-serif";
-      ctx.fillText(`Sell haul — ${world.haul.length} fish, ${haulWeight(world).toFixed(1)} kg`, row.x + 84, row.y + 16);
+      ctx.font = "900 23px system-ui, sans-serif";
+      ctx.fillText(`Sell haul — ${world.haul.length} fish · ${haulWeight(world).toFixed(1)} kg · base ${base}`, row.x + 84, row.y + 17);
       ctx.fillStyle = "#ffe9a8";
-      ctx.font = "600 14.5px system-ui, sans-serif";
+      ctx.font = "700 15px system-ui, sans-serif";
+      const nextFc = craterForecast(world, 1)[0];
       ctx.fillText(mult >= 1.4
-        ? "Market is hot — buyers are fighting over crater fish!"
-        : mult < 1
-          ? "Market is cold. Waiting for a better phase pays more."
-          : "Fair price. Coral Afternoon pays x1.45.", row.x + 84, row.y + 36);
+        ? `Market is HOT at x${mult.toFixed(2)} — sell now! Next: ${PHASE_LABEL[nextFc.phase]} x${nextFc.market.toFixed(2)}.`
+        : `Market x${mult.toFixed(2)} now · forecast ${PHASE_LABEL[nextFc.phase]} x${nextFc.market.toFixed(2)} — timing pays.`,
+      row.x + 84, row.y + 39);
       ctx.textAlign = "right";
-      ctx.font = "800 24px system-ui, sans-serif";
+      ctx.font = "900 30px system-ui, sans-serif";
       ctx.fillStyle = "#ffe14d";
       ctx.fillText(base > 0 ? `+${payout} coins` : "empty", row.x + row.w - 20, row.y + 25);
     }
@@ -201,8 +220,17 @@ function drawShop(ctx, world) {
   ctx.fillStyle = "#a8ecff";
   ctx.font = "600 15px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Q cycles the special bait on your hook · legendaries need their bait, or their weather + a Vent Rush",
-    PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h - 20);
+  const fc = craterForecast(world, 3)
+    .map((f) => `${PHASE_LABEL[f.phase]} x${f.market.toFixed(2)} ${"♨".repeat(f.ventLevel + 1)}`)
+    .join("   ·   ");
+  ctx.font = "800 15.5px system-ui, sans-serif";
+  ctx.fillStyle = "#ffe9a8";
+  ctx.fillText(`🔭 Crater Forecast:  ${fc}`,
+    PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h - 38);
+  ctx.font = "600 14.5px system-ui, sans-serif";
+  ctx.fillStyle = "#a8ecff";
+  ctx.fillText("Q cycles special bait · legendaries need their bait, or their weather + a Vent Rush",
+    PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h - 16);
   ctx.restore();
 }
 

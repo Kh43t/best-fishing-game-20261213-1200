@@ -1,4 +1,4 @@
-// CALDERA CATCH — the fourteen fish of the crater lake. Names,
+// CALDERA CATCH — the eighteen fish of the crater lake. Names,
 // silhouettes, palettes, habitats and temperaments are all original.
 // fishart.js turns the shape numbers into a drawn fish; game.js turns
 // the fight numbers into a struggle.
@@ -33,6 +33,16 @@ export const SPECIES = [
     shape: { length: 1.12, height: 0.42, tail: 0.38, round: 0.55 }, pattern: "stripe",
     fight: { strength: 0.46, stamina: 0.5, surge: 0.45, dart: 0.6 },
     blurb: "Leaps clean out of the shallows for fun.",
+  },
+  {
+    id: "fizz", name: "Fizz Minnow", rarity: 0,
+    zones: ["shelf"], phases: ["morning", "afternoon", "night"],
+    spots: ["fumarole", "terrace"],
+    weightKg: [0.1, 0.6], valuePerKg: 38,
+    body: "#c8ffe8", belly: "#ffffff", fin: "#2fe8dc", stripe: "#ff8ae2",
+    shape: { length: 1.06, height: 0.34, tail: 0.46, round: 0.4 }, pattern: "glow",
+    fight: { strength: 0.26, stamina: 0.34, surge: 0.3, dart: 0.78 },
+    blurb: "Trails soda bubbles wherever it darts.",
   },
   {
     id: "tetra", name: "Turquoise Tetra", rarity: 1,
@@ -87,6 +97,17 @@ export const SPECIES = [
     blurb: "A pane of lake-light with fins.",
   },
   {
+    id: "trout", name: "Travertine Trout", rarity: 2,
+    zones: ["slope", "shelf"], phases: ["morning", "noon"],
+    spots: ["terrace", "deep"],
+    weightKg: [1.2, 4.6], valuePerKg: 88,
+    body: "#f2d8a8", belly: "#fff8e6", fin: "#ff7a59", stripe: "#0a8aa8",
+    shape: { length: 1.3, height: 0.46, tail: 0.42, round: 0.6 }, pattern: "spots",
+    sail: true,
+    fight: { strength: 0.68, stamina: 0.7, surge: 0.62, dart: 0.84 },
+    blurb: "Banded like the terrace stone it haunts.",
+  },
+  {
     id: "pike", name: "Obsidian Pike", rarity: 2,
     zones: ["abyss"], phases: ["morning", "noon"],
     spots: ["deep", "fumarole"],
@@ -107,6 +128,16 @@ export const SPECIES = [
     blurb: "Rides the vent bubbles like a lift.",
   },
   {
+    id: "ray", name: "Calcite Ray", rarity: 2,
+    zones: ["abyss", "slope"], phases: ["night", "afternoon"],
+    spots: ["fumarole", "deep"],
+    weightKg: [2.0, 6.8], valuePerKg: 92,
+    body: "#e8e2f2", belly: "#ffffff", fin: "#7b5cff", stripe: "#2fe8dc",
+    shape: { length: 1.34, height: 0.3, tail: 0.58, round: 0.34 }, pattern: "rings",
+    fight: { strength: 0.74, stamina: 0.78, surge: 0.58, dart: 0.44 },
+    blurb: "A white mineral kite gliding the deep floor.",
+  },
+  {
     id: "gar", name: "Prism Gar", rarity: 3,
     zones: ["abyss", "slope"], phases: ["morning", "afternoon"],
     spots: ["deep", "terrace"],
@@ -125,6 +156,17 @@ export const SPECIES = [
     shape: { length: 0.92, height: 0.92, tail: 0.28, round: 1 }, pattern: "rings",
     fight: { strength: 0.62, stamina: 0.8, surge: 0.6, dart: 0.76 },
     blurb: "A disc of cooling lava that never cooled.",
+  },
+  {
+    id: "leviathan", name: "Geode Leviathan", rarity: 3,
+    zones: ["abyss"], phases: ["night", "morning"],
+    spots: ["deep", "fumarole"],
+    weightKg: [3.6, 8.8], valuePerKg: 215,
+    body: "#5c3a8a", belly: "#d9c8ff", fin: "#ff8ae2", stripe: "#5ff2b0",
+    shape: { length: 1.56, height: 0.56, tail: 0.48, round: 0.62 }, pattern: "glow",
+    sail: true, whiskers: true,
+    fight: { strength: 0.92, stamina: 0.9, surge: 0.84, dart: 0.58 },
+    blurb: "Crystal sail, amethyst hide, a grudge against reels.",
   },
   {
     // Gated legendary: needs a Prism Pearl on the hook, or breeze/steam

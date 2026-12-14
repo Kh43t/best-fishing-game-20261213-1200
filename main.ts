@@ -1,9 +1,13 @@
-// Caldera Catch — make.fun entrypoint.
-// Fishing the turquoise crater lake: cast sweet spots, bite timing,
-// reel-tension fights with counter-surges, Vent Rush bubble columns,
-// Prism Hour rainbows, a phase-priced Mineral Market, 14 species with
-// two gated legendaries, logbook, Rim Shop, quests, 3 spots, 4 bright
-// phases and synthesized WebAudio — all procedural, no assets.
+// Caldera Catch — Vent Rush crater fishing: 18 species, 3 waters,
+// living market, forecast almanac, prism hour. make.fun entrypoint.
+// Cast sweet spots, bite timing, reel-tension fights with keyboard
+// AND mouse counter-surges, Vent Rush bubble columns, Prism Hour
+// rainbows (x1.5), a phase-priced living Mineral Market, a true
+// three-phase Crater Forecast (weather + market + vent temper played
+// from the forecast schedule), 18 species with two gated legendaries,
+// 18-species logbook, Rim Shop, daily quests, 3 waters, 4 bright
+// phases, 4 weathers and synthesized WebAudio — all procedural, no
+// assets, no network.
 //
 // This copies the game and its screenshots into the output directory
 // and writes the dossier the judges read. Deterministic: no

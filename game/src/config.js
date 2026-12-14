@@ -143,6 +143,44 @@ export function marketMult(world) {
   return Math.round(mult * 100) / 100;
 }
 
+// Crater Forecast: weather and vent temper for every (day, phase) come
+// from one deterministic schedule, and the world actually plays that
+// schedule — advancePhase reads its weather from here and the vent
+// cycle takes its eruption tempo from the forecast vent level. So the
+// three-phase almanac in the HUD is a true forecast, not decoration:
+// sell into a forecast market peak, save special bait for a forecast
+// Vent Rush-prone phase, plan the legendary hunt around its weather.
+export const VENT_LEVEL_LABEL = ["Calm vent", "Bubbling vent", "Vent Rush-prone"];
+export function phaseForecast(day, phase) {
+  const idx = PHASES.indexOf(phase);
+  const rng = makeRng((day * 2654435761 + idx * 40503 + 20261214) >>> 0);
+  const roll = rng();
+  const weather = roll < 0.52 ? "clear" : roll < 0.72 ? "breeze" : roll < 0.88 ? "steam" : "squall";
+  const ventRoll = rng();
+  const ventLevel = ventRoll < 0.3 ? 0 : ventRoll < 0.68 ? 1 : 2;
+  let market = MARKET_BY_PHASE[phase] ?? 1;
+  if (weather === "squall") market += 0.2;
+  return {
+    day, phase, weather, ventLevel,
+    market: Math.round(market * 100) / 100,
+    prism: phase === "morning" || phase === "afternoon",
+  };
+}
+
+// The next `count` phases after the world's current one, day rollover
+// included — exactly what the HUD almanac strip displays.
+export function craterForecast(world, count = 3) {
+  const out = [];
+  let day = world.day;
+  let idx = PHASES.indexOf(world.phase);
+  for (let i = 0; i < count; i++) {
+    idx += 1;
+    if (idx >= PHASES.length) { idx = 0; day += 1; }
+    out.push(phaseForecast(day, PHASES[idx]));
+  }
+  return out;
+}
+
 // One quest is dealt each morning and pays out the moment it lands.
 export const QUESTS = [
   { id: "slope3", text: "Catch 3 Crystal Slope fish", goal: 3, reward: 100, match: (c) => c.zone === "slope" },
