@@ -1,20 +1,33 @@
-// Lantern Tide — keyboard and mouse, polled once per frame.
-// `down` answers "is it held right now" (charging, reeling);
-// `pressed` answers "did it go down this frame" (hook, menus).
-// The main loop clears `pressed` after every update.
+// CALDERA CATCH — keyboard and mouse, polled once per frame.
+// Held state drives charging and reeling; pressed-this-frame drives
+// hooks, counters and menus.
 
-import { VIEW } from "./config.js";
-import { initAudio } from "./audio.js";
+const TRACKED = new Set([
+  "Space", "Enter", "KeyA", "KeyD", "ArrowLeft", "ArrowRight",
+  "KeyL", "KeyB", "KeyP", "KeyR", "KeyM", "KeyQ", "Escape",
+  "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7",
+]);
 
 export const input = {
   keys: new Set(),
   pressedSet: new Set(),
-  mouse: { x: 820, y: 300, down: false, pressed: false, released: false },
-  down(code) { return this.keys.has(code); },
-  pressed(code) { return this.pressedSet.has(code); },
-  actionHeld() { return this.keys.has("Space") || this.mouse.down; },
-  actionPressed() { return this.pressedSet.has("Space") || this.mouse.pressed; },
-  actionReleased() { return this.pressedSet.has("SpaceUp") || this.mouse.released; },
+  mouse: { x: 0, y: 0, down: false, pressed: false, released: false },
+
+  down(code) {
+    return this.keys.has(code);
+  },
+  pressed(code) {
+    return this.pressedSet.has(code);
+  },
+  actionHeld() {
+    return this.keys.has("Space") || this.mouse.down;
+  },
+  actionPressed() {
+    return this.pressedSet.has("Space") || this.mouse.pressed;
+  },
+  actionReleased() {
+    return this.pressedSet.has("SpaceUp") || this.mouse.released;
+  },
   endFrame() {
     this.pressedSet.clear();
     this.mouse.pressed = false;
@@ -22,56 +35,35 @@ export const input = {
   },
 };
 
-const GAME_KEYS = new Set([
-  "Space", "Enter", "KeyA", "KeyD", "ArrowLeft", "ArrowRight",
-  "KeyL", "KeyB", "KeyP", "KeyR", "KeyM", "KeyQ", "Escape",
-  "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7",
-]);
-
 export function initInput(canvas) {
   window.addEventListener("keydown", (event) => {
-    if (GAME_KEYS.has(event.code)) event.preventDefault();
-    initAudio();
+    if (!TRACKED.has(event.code)) return;
+    event.preventDefault();
     if (!event.repeat) {
       input.keys.add(event.code);
       input.pressedSet.add(event.code);
     }
   });
   window.addEventListener("keyup", (event) => {
+    if (!TRACKED.has(event.code)) return;
+    event.preventDefault();
     input.keys.delete(event.code);
     if (event.code === "Space") input.pressedSet.add("SpaceUp");
   });
-  window.addEventListener("blur", () => {
-    input.keys.clear();
-    input.mouse.down = false;
-  });
-
   const toCanvas = (event) => {
     const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((event.clientX - rect.left) / rect.width) * VIEW.width,
-      y: ((event.clientY - rect.top) / rect.height) * VIEW.height,
-    };
+    input.mouse.x = ((event.clientX - rect.left) / rect.width) * canvas.width;
+    input.mouse.y = ((event.clientY - rect.top) / rect.height) * canvas.height;
   };
-
-  canvas.addEventListener("pointermove", (event) => {
-    const p = toCanvas(event);
-    input.mouse.x = p.x;
-    input.mouse.y = p.y;
-  });
+  canvas.addEventListener("pointermove", toCanvas);
   canvas.addEventListener("pointerdown", (event) => {
-    initAudio();
-    const p = toCanvas(event);
-    input.mouse.x = p.x;
-    input.mouse.y = p.y;
+    toCanvas(event);
     input.mouse.down = true;
     input.mouse.pressed = true;
-    canvas.setPointerCapture?.(event.pointerId);
   });
-  const release = () => {
+  window.addEventListener("pointerup", () => {
     if (input.mouse.down) input.mouse.released = true;
     input.mouse.down = false;
-  };
-  canvas.addEventListener("pointerup", release);
-  canvas.addEventListener("pointercancel", release);
+  });
+  canvas.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
 }

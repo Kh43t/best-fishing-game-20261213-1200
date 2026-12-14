@@ -1,18 +1,17 @@
-// Lantern Tide — shared constants: frame geometry, day palettes, spots,
-// upgrades and daily quests. Everything visual or numeric that more than
-// one module needs lives here so the rest of the code stays declarative.
+// CALDERA CATCH — shared constants for a bright crater-lake fishing game.
+// Geometry, phase palettes, spots, gear, baits and quests live here so the
+// painters and the state machine can stay declarative.
 
 export const VIEW = { width: 1280, height: 720 };
-export const SURFACE_Y = 302;          // waterline, in canvas pixels
-export const DOCK = { deckY: 288, deckEndX: 348, anglerX: 268 };
-export const ROD_TIP = { x: 336, y: 196 };
+export const SURFACE_Y = 338;
+export const PIER = { deckY: 322, deckEndX: 372, anglerX: 252 };
 
-// Cast landing zones, by bobber x. Distance picks the habitat, and the
-// habitat picks which species can bite.
+// Where the bobber lands decides the habitat, and the habitat decides
+// which species are even allowed to bite.
 export const ZONES = [
-  { id: "shallows", label: "Shallows", minX: 380, maxX: 640 },
-  { id: "reef", label: "Reef", minX: 640, maxX: 940 },
-  { id: "deep", label: "Deep", minX: 940, maxX: 1260 },
+  { id: "shelf", label: "Mineral Shelf", minX: 392, maxX: 660 },
+  { id: "slope", label: "Crystal Slope", minX: 660, maxX: 960 },
+  { id: "abyss", label: "Caldera Deep", minX: 960, maxX: 1252 },
 ];
 
 export function zoneAt(x) {
@@ -20,152 +19,152 @@ export function zoneAt(x) {
   return ZONES[ZONES.length - 1];
 }
 
-// One palette per phase of day. render.js lerps nothing — phases snap at
-// catch boundaries, but every colour below was picked to read well in a
-// small contact-sheet thumbnail: warm sky, teal water, dark dock.
-export const PHASES = ["dawn", "noon", "dusk", "night"];
-export const PHASE_LABEL = { dawn: "Dawn", noon: "Noon", dusk: "Dusk", night: "Night" };
+// Four bright phases. Even the night is deep teal with a fat white moon —
+// this lake stays cyan and coral around the clock.
+export const PHASES = ["morning", "noon", "afternoon", "night"];
+export const PHASE_LABEL = {
+  morning: "First Light",
+  noon: "High Noon",
+  afternoon: "Coral Afternoon",
+  night: "Starlit Night",
+};
+export const PHASE_SECONDS = 105;
 
 export const PALETTES = {
-  dawn: {
-    skyTop: "#7fb2e5", skyMid: "#f7c8a0", skyLow: "#ffe3b3",
-    sun: "#fff3c4", sunY: 238, sunR: 34,
-    hillFar: "#6d8fb8", hillNear: "#4a6d94",
-    waterTop: "#3fa7b8", waterMid: "#1f7d99", waterDeep: "#0e4d6e",
-    sand: "#d9c08a", sparkle: "rgba(255,240,200,0.85)",
-    lantern: 0.55, stars: 0, cloud: "rgba(255,244,230,0.9)",
+  morning: {
+    skyTop: "#57c8f2", skyMid: "#a8ecff", skyLow: "#fff6d8",
+    sun: "#fff7c4", sunX: 1052, sunY: 118, sunR: 44,
+    cliffFar: "#e9e2cf", cliffNear: "#f7f1de", cliffShade: "#b9c9bd",
+    waterTop: "#3fe0d4", waterMid: "#12b5c9", waterDeep: "#06708f",
+    floor: "#f2e7c8", sparkle: "rgba(255,255,240,0.95)",
+    cloud: "rgba(255,255,255,0.95)", stars: 0, rays: 0.5,
   },
   noon: {
-    skyTop: "#3d9be9", skyMid: "#8fd0f5", skyLow: "#dff4ff",
-    sun: "#fffbe0", sunY: 92, sunR: 40,
-    hillFar: "#7fae9e", hillNear: "#4f8474",
-    waterTop: "#35b6c9", waterMid: "#17809e", waterDeep: "#0a5578",
-    sand: "#e8d29c", sparkle: "rgba(255,255,255,0.9)",
-    lantern: 0.15, stars: 0, cloud: "rgba(255,255,255,0.95)",
+    skyTop: "#1fb6f5", skyMid: "#7fe3ff", skyLow: "#e8fbff",
+    sun: "#fffde8", sunX: 1120, sunY: 84, sunR: 52,
+    cliffFar: "#ded3b8", cliffNear: "#fff8e6", cliffShade: "#a8bfb2",
+    waterTop: "#2fe8dc", waterMid: "#08aec6", waterDeep: "#055f86",
+    floor: "#f7ecc9", sparkle: "rgba(255,255,255,1)",
+    cloud: "rgba(255,255,255,0.98)", stars: 0, rays: 0.85,
   },
-  dusk: {
-    skyTop: "#3b3f7d", skyMid: "#c65d7b", skyLow: "#ffb35c",
-    sun: "#ffd98a", sunY: 272, sunR: 46,
-    hillFar: "#5b4a7d", hillNear: "#3d3159",
-    waterTop: "#2e7f9e", waterMid: "#175d80", waterDeep: "#0a3a5c",
-    sand: "#c9a86f", sparkle: "rgba(255,205,130,0.95)",
-    lantern: 1, stars: 0.25, cloud: "rgba(255,190,160,0.75)",
+  afternoon: {
+    skyTop: "#3aa7e8", skyMid: "#9fe0f2", skyLow: "#ffe3c2",
+    sun: "#ffe9a8", sunX: 1148, sunY: 168, sunR: 48,
+    cliffFar: "#e3d3b4", cliffNear: "#fdf0d4", cliffShade: "#b3bfae",
+    waterTop: "#35d8c8", waterMid: "#0aa3b8", waterDeep: "#065a80",
+    floor: "#f2e2ba", sparkle: "rgba(255,246,214,0.95)",
+    cloud: "rgba(255,250,240,0.95)", stars: 0, rays: 0.65,
   },
   night: {
-    skyTop: "#0a1430", skyMid: "#16264d", skyLow: "#274069",
-    sun: "#f4f0dc", sunY: 104, sunR: 30,
-    hillFar: "#1c2c4d", hillNear: "#12203a",
-    waterTop: "#175d7d", waterMid: "#0d4066", waterDeep: "#062845",
-    sand: "#8a7a55", sparkle: "rgba(210,230,255,0.8)",
-    lantern: 1, stars: 1, cloud: "rgba(40,60,100,0.6)",
+    skyTop: "#07304f", skyMid: "#0d5a74", skyLow: "#12809a",
+    sun: "#f6fbff", sunX: 1096, sunY: 96, sunR: 40,
+    cliffFar: "#33566b", cliffNear: "#476b7d", cliffShade: "#223f52",
+    waterTop: "#0e8aa8", waterMid: "#076b8c", waterDeep: "#043d63",
+    floor: "#9db3a4", sparkle: "rgba(190,245,255,0.9)",
+    cloud: "rgba(120,190,210,0.5)", stars: 1, rays: 0.3,
   },
 };
 
-export const WEATHERS = ["clear", "breezy", "rain"];
-export const WEATHER_LABEL = { clear: "Clear", breezy: "Breezy", rain: "Light rain" };
+export const WEATHERS = ["clear", "breeze", "steam", "squall"];
+export const WEATHER_LABEL = {
+  clear: "Clear",
+  breeze: "Crater breeze",
+  steam: "Steam fog",
+  squall: "Rain squall",
+};
 
-// Three fishing spots. Each re-skins the backdrop (hill shapes, props)
-// and re-weights the species table.
+// Three spots around the crater rim. Each re-skins the backdrop and
+// re-weights which fish show up.
 export const SPOTS = [
   {
-    id: "dock", name: "Lantern Dock", short: "Lantern Dock", key: "1",
-    blurb: "Warm lamps, calm water, forgiving fish.",
-    hillSeed: 11, prop: "lanterns", biteBonus: 0,
+    id: "terrace", name: "White Terraces", short: "Terraces", key: "1",
+    blurb: "Stepped mineral pools, gentle shelf fish.",
+    seed: 17, prop: "terraces", biteBonus: 0,
   },
   {
-    id: "reef", name: "Dusk Reef", short: "Dusk Reef", key: "2",
-    blurb: "Coral heads and bigger, prouder fish.",
-    hillSeed: 47, prop: "coral", biteBonus: 0.08,
+    id: "deep", name: "Turquoise Deep", short: "The Deep", key: "2",
+    blurb: "Open cyan water over the old vent throat.",
+    seed: 53, prop: "spires", biteBonus: 0.07,
   },
   {
-    id: "mangrove", name: "Mangrove Mouth", short: "Mangrove", key: "3",
-    blurb: "Roots, shade and strange night hunters.",
-    hillSeed: 83, prop: "mangrove", biteBonus: 0.05,
+    id: "fumarole", name: "Fumarole Shore", short: "Fumaroles", key: "3",
+    blurb: "Steam jets, sulfur crust, strange hunters.",
+    seed: 91, prop: "vents", biteBonus: 0.05,
   },
 ];
 
-// Five upgrade tracks, four levels each (level 0 = starter gear).
-// `effect` is shown verbatim in the shop so prices never feel arbitrary.
+// Five gear tracks, three paid levels each on top of the starter kit.
 export const UPGRADES = [
-  {
-    id: "rod", name: "Rod", icon: "rod",
-    effect: "Cast farther into the deep zone",
-    prices: [60, 140, 300],
-  },
-  {
-    id: "reel", name: "Reel", icon: "reel",
-    effect: "Steadier tension, faster winding",
-    prices: [50, 120, 260],
-  },
-  {
-    id: "line", name: "Line", icon: "line",
-    effect: "Tougher line, slower to snap",
-    prices: [45, 110, 240],
-  },
-  {
-    id: "bait", name: "Bait", icon: "bait",
-    effect: "Rarer fish come to investigate",
-    prices: [55, 130, 280],
-  },
-  {
-    id: "lantern", name: "Lantern", icon: "lantern",
-    effect: "Brighter dock, better night bites",
-    prices: [40, 100, 220],
-  },
+  { id: "rod", name: "Carbon Rod", icon: "rod", effect: "Cast farther into the Caldera Deep", prices: [70, 160, 340] },
+  { id: "reel", name: "Turbo Reel", icon: "reel", effect: "Faster winding, calmer tension", prices: [60, 140, 300] },
+  { id: "line", name: "Braided Line", icon: "line", effect: "Tougher line before it snaps", prices: [55, 130, 280] },
+  { id: "bait", name: "Mineral Bait", icon: "bait", effect: "Rarer fish come to investigate", prices: [65, 150, 320] },
+  { id: "visor", name: "Prism Visor", icon: "visor", effect: "Sharper bites in steam and at night", prices: [50, 120, 260] },
 ];
 
-export const BAIT_NAMES = ["Worms", "Shrimp", "Glow grubs", "Moon moths"];
+export const BAIT_NAMES = ["Lake shrimp", "Sulfur worms", "Crystal grubs", "Prism paste"];
 
-// Special baits are consumable charges, bought in the shop and equipped
-// with Q. Each one tilts the bite table hard toward rare fish and is the
-// only calm-weather key to one gated legendary species (see species.js).
+// Special baits: pricey, only two casts each, and the reliable key to a
+// gated legendary. Otherwise a legendary needs its weather AND an
+// erupting vent under the bobber at the same time.
 export const SPECIAL_BAITS = [
   {
-    id: "golden", name: "Golden Lure", icon: "lure",
-    effect: "3 casts: rare fish swarm · calls the Aurora Sailfin",
-    price: 170, charges: 3, rareBoost: 2.6,
+    id: "prism", name: "Prism Pearl", icon: "pearl",
+    effect: "2 casts: rare fish swarm · calls the Caldera Crownfish",
+    price: 340, charges: 2, rareBoost: 2.4,
   },
   {
-    id: "moon", name: "Moon Moth Jar", icon: "jar",
-    effect: "3 casts: night hunters rise · calls the Tideglass Serpent",
-    price: 190, charges: 3, rareBoost: 2.2,
+    id: "sulfur", name: "Sulfur Moth Jar", icon: "jar",
+    effect: "2 casts: deep hunters rise · calls the Obsidian Emperor",
+    price: 380, charges: 2, rareBoost: 2.1,
   },
 ];
 
 export const specialBaitById = (id) => SPECIAL_BAITS.find((b) => b.id === id);
 
-// Golden hour: the first stretch of dawn and dusk, when the light turns
-// to honey. Catches landed inside the window pay half again as much and
-// rare fish feed boldly. phaseClock is seconds into the current phase.
-export const GOLDEN_SECONDS = 55;
-export const GOLDEN_MULT = 1.5;
-export function isGoldenHour(world) {
-  if (world.goldenForced) return true;
-  const goldenPhase = world.phase === "dawn" || world.phase === "dusk";
-  return goldenPhase && (world.phaseClock ?? 0) < GOLDEN_SECONDS;
+// Prism Hour: the first stretch of First Light and Coral Afternoon, when
+// spray over the terraces splits into a visible rainbow. Catches pay
+// half again and rare fish feed boldly.
+export const PRISM_SECONDS = 45;
+export const PRISM_MULT = 1.5;
+export function isPrismHour(world) {
+  if (world.prismForced) return true;
+  const prismPhase = world.phase === "morning" || world.phase === "afternoon";
+  return prismPhase && (world.phaseClock ?? 0) < PRISM_SECONDS;
 }
 
-// Daily quests: one is dealt each morning, paid out the moment it lands.
+// Mineral Market: buyers at the rim pay different rates by phase, so
+// WHEN you sell the haul is a real decision. A rain squall scares off
+// the other anglers and nudges prices up.
+export const MARKET_BY_PHASE = { morning: 1.0, noon: 1.25, afternoon: 1.45, night: 0.85 };
+export function marketMult(world) {
+  let mult = MARKET_BY_PHASE[world.phase] ?? 1;
+  if (world.weather === "squall") mult += 0.2;
+  return Math.round(mult * 100) / 100;
+}
+
+// One quest is dealt each morning and pays out the moment it lands.
 export const QUESTS = [
-  { id: "reef3", text: "Catch 3 reef fish", goal: 3, reward: 90, match: (c) => c.zone === "reef" },
-  { id: "heavy", text: "Land a fish over 4 kg", goal: 1, reward: 120, match: (c) => c.weight >= 4 },
-  { id: "five", text: "Catch 5 fish today", goal: 5, reward: 80, match: () => true },
-  { id: "rare", text: "Catch a rare or better fish", goal: 1, reward: 150, match: (c) => c.rarityRank >= 2 },
-  { id: "deep2", text: "Catch 2 deep-water fish", goal: 2, reward: 110, match: (c) => c.zone === "deep" },
-  { id: "perfect", text: "Land a PERFECT hook catch", goal: 1, reward: 100, match: (c) => c.hook === "PERFECT" },
-  { id: "golden2", text: "Land 2 fish in golden hour", goal: 2, reward: 140, match: (c) => c.golden === true },
-  { id: "legend", text: "Land a legendary fish", goal: 1, reward: 300, match: (c) => c.rarityRank >= 4 },
+  { id: "slope3", text: "Catch 3 Crystal Slope fish", goal: 3, reward: 100, match: (c) => c.zone === "slope" },
+  { id: "heavy", text: "Land a fish over 4 kg", goal: 1, reward: 130, match: (c) => c.weight >= 4 },
+  { id: "five", text: "Catch 5 fish today", goal: 5, reward: 90, match: () => true },
+  { id: "rare", text: "Catch a rare or better fish", goal: 1, reward: 160, match: (c) => c.rarityRank >= 2 },
+  { id: "deep2", text: "Catch 2 Caldera Deep fish", goal: 2, reward: 120, match: (c) => c.zone === "abyss" },
+  { id: "perfect", text: "Land a PERFECT hook catch", goal: 1, reward: 110, match: (c) => c.hook === "PERFECT" },
+  { id: "prism2", text: "Land 2 fish in Prism Hour", goal: 2, reward: 150, match: (c) => c.prism === true },
+  { id: "vent2", text: "Land 2 fish in a Vent Rush", goal: 2, reward: 170, match: (c) => c.vent === true },
+  { id: "legend", text: "Land a legendary fish", goal: 1, reward: 400, match: (c) => c.rarityRank >= 4 },
 ];
 
 export const RARITY = [
-  { id: "common", label: "Common", color: "#b8d4e8" },
-  { id: "uncommon", label: "Uncommon", color: "#7fe0a8" },
-  { id: "rare", label: "Rare", color: "#6fc3ff" },
-  { id: "epic", label: "Epic", color: "#d79bff" },
-  { id: "legendary", label: "Legendary", color: "#ffd166" },
+  { id: "common", label: "Common", color: "#dff6ff" },
+  { id: "uncommon", label: "Uncommon", color: "#5ff2b0" },
+  { id: "rare", label: "Rare", color: "#4fd2ff" },
+  { id: "epic", label: "Epic", color: "#ff8ae2" },
+  { id: "legendary", label: "Legendary", color: "#ffe14d" },
 ];
 
-// Small deterministic RNG (mulberry32) so staged screenshots and ambient
+// mulberry32: tiny deterministic RNG so staged screenshots and ambient
 // scenery are identical on every load.
 export function makeRng(seed) {
   let a = seed >>> 0;

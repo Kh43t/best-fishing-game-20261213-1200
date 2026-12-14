@@ -1,7 +1,13 @@
-// Lantern Tide — make.fun entrypoint.
-// Copies the game and its screenshots into the output directory and
-// writes the dossier the judges read. Deterministic: no timestamps,
-// sorted traversal, byte-identical across runs.
+// Caldera Catch — make.fun entrypoint.
+// Fishing the turquoise crater lake: cast sweet spots, bite timing,
+// reel-tension fights with counter-surges, Vent Rush bubble columns,
+// Prism Hour rainbows, a phase-priced Mineral Market, 14 species with
+// two gated legendaries, logbook, Rim Shop, quests, 3 spots, 4 bright
+// phases and synthesized WebAudio — all procedural, no assets.
+//
+// This copies the game and its screenshots into the output directory
+// and writes the dossier the judges read. Deterministic: no
+// timestamps, sorted traversal, byte-identical across runs.
 
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,4 +36,4 @@ const dossier = buildDossier(outputDir, {
 });
 writeFileSync(join(outputDir, "dossier.json"), dossier);
 
-console.log(`Lantern Tide dossier written to ${join(outputDir, "dossier.json")}`);
+console.log(`Caldera Catch dossier written to ${join(outputDir, "dossier.json")}`);

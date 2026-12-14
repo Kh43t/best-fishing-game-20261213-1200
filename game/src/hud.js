@@ -1,362 +1,347 @@
-// Lantern Tide — heads-up display and overlays: the top status bar,
-// spot tabs, quest line, power and tension meters, bite and counter
-// prompts, the caught card, title screen and pause veil. Text is kept
-// large and high-contrast so the game reads in a small thumbnail.
+// CALDERA CATCH — heads-up display: status pills, spot tabs, quest and
+// market chips, power/tension meters, bite and counter prompts, the
+// caught card, title screen and the cinematic cover treatment. Numbers
+// are big and high-contrast so they survive a contact-sheet thumbnail.
 
 import {
-  VIEW, SURFACE_Y, SPOTS, PHASE_LABEL, WEATHER_LABEL, BAIT_NAMES,
-  RARITY, clamp, isGoldenHour, specialBaitById,
+  VIEW, PHASE_LABEL, WEATHER_LABEL, SPOTS, RARITY, QUESTS,
+  isPrismHour, marketMult, specialBaitById, clamp,
 } from "./config.js";
-import { drawFish } from "./fishart.js";
+import { spotOf } from "./world.js";
 
-// Clickable spot tabs, shared with game.js input handling.
 export const SPOT_TABS = SPOTS.map((spot, i) => ({
-  x: 864 + i * 132, y: 54, w: 128, h: 30, spot,
+  spot, x: 24 + i * 172, y: 16, w: 160, h: 44,
 }));
 
-const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+const SWEET = { lo: 66, hi: 84 };
 
-function pill(ctx, x, y, w, h, fill = "rgba(8,24,40,0.72)") {
+function pill(ctx, x, y, w, h, fill = "rgba(4,52,78,0.78)") {
   ctx.fillStyle = fill;
+  ctx.strokeStyle = "rgba(160,240,255,0.55)";
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, h / 2);
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.22)";
-  ctx.lineWidth = 1.4;
   ctx.stroke();
 }
 
-function text(ctx, str, x, y, size, color = "#ffffff", align = "left", weight = 700) {
-  ctx.font = `${weight} ${size}px ${FONT}`;
+function text(ctx, str, x, y, { size = 17, weight = 700, color = "#ffffff", align = "left" } = {}) {
+  ctx.fillStyle = color;
+  ctx.font = `${weight} ${size}px system-ui, sans-serif`;
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(0,0,0,0.45)";
-  ctx.fillText(str, x + 1.6, y + 1.6);
-  ctx.fillStyle = color;
   ctx.fillText(str, x, y);
 }
 
 export function drawHud(ctx, world) {
+  if (world.cinematic) {
+    drawCinematic(ctx, world);
+    return;
+  }
   if (world.mode === "title") return;
-  drawTopBar(ctx, world);
-  drawQuestLine(ctx, world);
-  drawFloatLabel(ctx, world);
-  drawHints(ctx, world);
+
+  // Spot tabs (clickable, keys 1-3).
+  for (const tab of SPOT_TABS) {
+    const active = SPOTS[world.spotIndex].id === tab.spot.id;
+    pill(ctx, tab.x, tab.y, tab.w, tab.h, active ? "rgba(255,107,74,0.92)" : "rgba(4,52,78,0.78)");
+    text(ctx, `${tab.spot.key} ${tab.spot.short}`, tab.x + tab.w / 2, tab.y + tab.h / 2 + 1,
+      { size: 17.5, weight: 800, align: "center" });
+  }
+
+  // Right status cluster: coins, phase/weather, market.
+  const rx = VIEW.width - 24;
+  pill(ctx, rx - 196, 16, 196, 44, "rgba(90,62,4,0.85)");
+  text(ctx, `◉ ${world.coins} coins`, rx - 98, 39, { size: 20, weight: 800, color: "#ffe14d", align: "center" });
+  pill(ctx, rx - 452, 16, 244, 44);
+  text(ctx, `Day ${world.day} · ${PHASE_LABEL[world.phase]}`, rx - 330, 39,
+    { size: 17.5, weight: 800, align: "center" });
+  pill(ctx, rx - 452, 68, 244, 38);
+  const mult = marketMult(world);
+  text(ctx, `${WEATHER_LABEL[world.weather]} · Market x${mult.toFixed(2)}`, rx - 330, 88,
+    { size: 15.5, weight: 700, color: mult >= 1.4 ? "#ffe14d" : "#dff6ff", align: "center" });
+  if (world.activeBait) {
+    const bait = specialBaitById(world.activeBait);
+    pill(ctx, rx - 196, 68, 196, 38, "rgba(122,32,92,0.85)");
+    text(ctx, `${bait.name} x${world.baitStock[bait.id]}`, rx - 98, 88,
+      { size: 15.5, weight: 800, color: "#ffd9ec", align: "center" });
+  }
+
+  // Quest chip under the spot tabs (hidden while a panel is open so it
+  // never bleeds through the panel backing).
+  if (!world.panel) {
+    const quest = QUESTS[world.quest.idx];
+    pill(ctx, 24, 68, 516, 38, world.quest.done ? "rgba(18,110,70,0.88)" : "rgba(4,52,78,0.78)");
+    text(ctx, world.quest.done
+      ? `✓ Quest done — ${quest.text}`
+      : `Quest: ${quest.text}  ${world.quest.progress}/${quest.goal}  (+${quest.reward})`,
+    42, 88, { size: 16, weight: 700 });
+  }
+
+  // Event banners: Prism Hour and the vent state.
+  let bannerY = 118;
+  if (!world.panel && isPrismHour(world)) {
+    pill(ctx, VIEW.width / 2 - 252, bannerY, 504, 42, "rgba(122,32,92,0.88)");
+    text(ctx, "🌈 PRISM HOUR — catches pay x1.5, rare fish bold!", VIEW.width / 2, bannerY + 22,
+      { size: 18, weight: 800, color: "#ffe9f8", align: "center" });
+    bannerY += 50;
+  }
+  if (!world.panel && world.vent.state === "erupting") {
+    pill(ctx, VIEW.width / 2 - 252, bannerY, 504, 42, "rgba(190,52,20,0.92)");
+    text(ctx, "♨ VENT RUSH — cast into the bubbles!", VIEW.width / 2, bannerY + 22,
+      { size: 19, weight: 800, align: "center" });
+  } else if (!world.panel && world.vent.state === "rumbling") {
+    pill(ctx, VIEW.width / 2 - 212, bannerY, 424, 38, "rgba(120,90,4,0.88)");
+    text(ctx, "♨ The vent is rumbling…", VIEW.width / 2, bannerY + 20,
+      { size: 17, weight: 800, color: "#fff3b0", align: "center" });
+  }
+
   if (world.mode === "charge") drawPowerMeter(ctx, world);
   if (world.mode === "bite") drawBitePrompt(ctx, world);
-  if (world.mode === "fight") drawFightMeters(ctx, world);
+  if (world.mode === "fight" && world.fight) drawFightMeters(ctx, world);
   if (world.mode === "caught" && world.caughtCard) drawCaughtCard(ctx, world);
-  drawMessage(ctx, world);
-  drawToast(ctx, world);
-  if (world.paused) drawPaused(ctx);
-}
-
-function drawTopBar(ctx, world) {
-  // Coins.
-  pill(ctx, 16, 14, 150, 40);
-  ctx.fillStyle = "#ffd166";
-  ctx.beginPath(); ctx.arc(40, 34, 11, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#c9932b";
-  ctx.beginPath(); ctx.arc(40, 34, 7.5, 0, Math.PI * 2); ctx.fill();
-  text(ctx, "¢", 40, 35, 13, "#7a5410", "center");
-  text(ctx, `${world.coins}`, 60, 35, 22);
-
-  // Caught today.
-  pill(ctx, 178, 14, 196, 40);
-  text(ctx, `Caught today: ${world.today.length}`, 276, 35, 19, "#dff2ff", "center");
-
-  // Day, phase, weather.
-  pill(ctx, 386, 14, 300, 40);
-  text(ctx, `Day ${world.day} · ${PHASE_LABEL[world.phase]} · ${WEATHER_LABEL[world.weather]}`,
-    536, 35, 19, "#ffe9c4", "center");
-
-  // Bait equipped — a special bait on the hook outshines the plain one.
-  const special = specialBaitById(world.activeBait);
-  if (special && (world.specialBaits[special.id] ?? 0) > 0) {
-    pill(ctx, 698, 14, 162, 40, "rgba(120,80,10,0.88)");
-    text(ctx, `◆ ${special.name} x${world.specialBaits[special.id]}`,
-      779, 35, 15.5, "#ffd166", "center");
-  } else {
-    pill(ctx, 698, 14, 162, 40);
-    text(ctx, `Bait: ${BAIT_NAMES[world.upgrades.bait]}`, 779, 35, 17, "#c8f0d8", "center");
+  if (world.mode === "wait") {
+    text(ctx, "…watch the bobber…", VIEW.width / 2, 196,
+      { size: 19, weight: 700, color: "rgba(255,255,255,0.92)", align: "center" });
+  }
+  if (world.mode === "aim" && !world.panel) {
+    text(ctx, spotOf(world).blurb, 24, 132, { size: 16, weight: 600, color: "rgba(255,255,255,0.95)" });
   }
 
-  // Golden hour banner under the quest line, clear of the angler,
-  // the meters and the crab patrolling the sand below.
-  if (isGoldenHour(world)) {
-    const glow = 0.8 + Math.sin(world.time * 3.4) * 0.13;
-    pill(ctx, 16, 142, 252, 30, `rgba(150,92,12,${glow})`);
-    text(ctx, "☀ GOLDEN HOUR · pay x1.5", 142, 158, 15, "#fff3d0", "center", 900);
+  // Centre message and toast.
+  if (world.message && world.time < world.message.until) {
+    const msg = world.message;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,40,60,0.65)";
+    ctx.shadowBlur = 10;
+    text(ctx, msg.text, VIEW.width / 2, 238, { size: 44, weight: 900, color: msg.color, align: "center" });
+    if (msg.sub) {
+      text(ctx, msg.sub, VIEW.width / 2, 278, { size: 20, weight: 700, align: "center" });
+    }
+    ctx.restore();
+  }
+  if (world.toastMsg && world.time < world.toastMsg.until && !world.panel) {
+    pill(ctx, VIEW.width / 2 - 330, VIEW.height - 92, 660, 40, "rgba(4,52,78,0.88)");
+    text(ctx, world.toastMsg.text, VIEW.width / 2, VIEW.height - 71,
+      { size: 16.5, weight: 700, align: "center" });
   }
 
-  // Combo flame.
-  if (world.combo >= 2) {
-    pill(ctx, 16, 62, 170, 34, "rgba(90,40,10,0.78)");
-    text(ctx, `Combo x${world.combo}`, 101, 80, 18, "#ffb35c", "center");
+  // Bottom controls hint (kept clear of the fight/charge meters).
+  if (!world.panel && ["aim", "cast", "wait", "bite"].includes(world.mode)) {
+    pill(ctx, VIEW.width / 2 - 430, VIEW.height - 44, 860, 34, "rgba(4,42,64,0.72)");
+    text(ctx, "Hold SPACE / mouse: charge cast · release in the green sweet spot · SPACE on the ! · hold to reel, A/D counters",
+      VIEW.width / 2, VIEW.height - 26, { size: 14.5, weight: 600, color: "#dff6ff", align: "center" });
+    text(ctx, "L logbook · B shop · Q bait · 1-3 spot · P pause · M mute",
+      VIEW.width / 2, VIEW.height - 62, { size: 13.5, weight: 600, color: "rgba(230,250,255,0.85)", align: "center" });
   }
 
-  // Spot tabs (also clickable).
-  for (let i = 0; i < SPOT_TABS.length; i++) {
-    const tab = SPOT_TABS[i];
-    const active = i === world.spotIndex;
-    pill(ctx, tab.x, tab.y, tab.w, tab.h,
-      active ? "rgba(255,179,92,0.92)" : "rgba(8,24,40,0.66)");
-    text(ctx, `${tab.spot.key} ${tab.spot.short}`, tab.x + tab.w / 2, tab.y + 16,
-      13.5, active ? "#3a2408" : "#cfe4f5", "center");
+  if (world.paused) {
+    ctx.fillStyle = "rgba(3,32,50,0.62)";
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+    text(ctx, "PAUSED", VIEW.width / 2, 320, { size: 58, weight: 900, align: "center" });
+    text(ctx, "P or ESC to keep fishing", VIEW.width / 2, 372, { size: 20, weight: 700, align: "center" });
   }
-  text(ctx, "LANTERN TIDE", 1064, 30, 21, "#ffd98a", "center");
-}
-
-// The legendary banner: a gold-rimmed nameplate floating over the fish
-// while it breaches, so the moment reads even in a thumbnail.
-function drawFloatLabel(ctx, world) {
-  const label = world.floatLabel;
-  if (!label || world.time > label.until) return;
-  const remain = label.until - world.time;
-  const bob = Math.sin(world.time * 2.6) * 4;
-  ctx.save();
-  ctx.globalAlpha = clamp(remain / 0.5, 0, 1);
-  const w = 300;
-  const x = clamp(label.x - w / 2, 360, VIEW.width - w - 12);
-  const y = label.y + bob;
-  pill(ctx, x, y - 30, w, 58, "rgba(46,30,6,0.88)");
-  ctx.strokeStyle = "rgba(255,209,102,0.95)";
-  ctx.lineWidth = 2.4;
-  ctx.beginPath(); ctx.roundRect(x, y - 30, w, 58, 29); ctx.stroke();
-  text(ctx, label.text, x + w / 2, y - 11, 21, "#ffd166", "center", 900);
-  text(ctx, label.sub, x + w / 2, y + 14, 19, "#fff6e0", "center", 800);
-  ctx.restore();
-}
-
-function drawQuestLine(ctx, world) {
-  if (!world.quest) return;
-  const label = world.questDone
-    ? `Quest done: ${world.quest.text} ✓`
-    : `Quest: ${world.quest.text}  (${world.quest.progress}/${world.quest.goal})  ·  +${world.quest.reward}¢`;
-  ctx.font = `700 15px ${FONT}`;
-  const w = ctx.measureText(label).width + 28;
-  pill(ctx, 16, 104, w, 32, "rgba(8,24,40,0.62)");
-  text(ctx, label, 30, 121, 15, world.questDone ? "#a8f0c0" : "#ffe9c4");
-}
-
-function drawHints(ctx, world) {
-  if (world.panel) return;
-  const hints = {
-    aim: "Mouse aim · hold SPACE to charge · Q special bait · L logbook · B shop",
-    charge: "Release in the green sweet spot!",
-    cast: "…",
-    wait: "Wait for the bite — striking early scares the fish",
-    bite: "NOW! Press SPACE / click!",
-    fight: "Hold SPACE to reel · release to ease tension · A/D counter the darts",
-    caught: "SPACE / click to cast again",
-  };
-  const label = hints[world.mode] || "";
-  if (!label) return;
-  ctx.font = `700 17px ${FONT}`;
-  const w = ctx.measureText(label).width + 36;
-  pill(ctx, (VIEW.width - w) / 2, VIEW.height - 40, w, 32, "rgba(8,24,40,0.62)");
-  text(ctx, label, VIEW.width / 2, VIEW.height - 23, 17, "#eaf4ff", "center");
-  text(ctx, world.muted ? "M sound: off" : "M sound: on", VIEW.width - 16, VIEW.height - 23,
-    14, "rgba(220,238,255,0.85)", "right", 600);
 }
 
 function drawPowerMeter(ctx, world) {
-  const x = 440;
-  const y = 118;
-  const w = 400;
-  const h = 30;
-  pill(ctx, x - 14, y - 34, w + 28, 84, "rgba(8,24,40,0.78)");
-  text(ctx, "CAST POWER", x + w / 2, y - 16, 17, "#ffe9c4", "center");
-  ctx.fillStyle = "rgba(255,255,255,0.14)";
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill();
-  // Sweet spot.
-  ctx.fillStyle = "rgba(110,230,150,0.75)";
-  ctx.fillRect(x + w * 0.6, y, w * 0.26, h);
-  // Power fill.
+  const w = 560;
+  const x = VIEW.width / 2 - w / 2;
+  const y = VIEW.height - 168;
+  pill(ctx, x - 18, y - 44, w + 36, 104, "rgba(4,42,64,0.85)");
+  text(ctx, "CAST POWER — release in the green sweet spot!", VIEW.width / 2, y - 20,
+    { size: 18, weight: 800, align: "center" });
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 30, 15);
+  ctx.fill();
+  // Sweet-spot zone.
+  ctx.fillStyle = "#5ff2b0";
+  ctx.beginPath();
+  ctx.roundRect(x + (SWEET.lo / 100) * w, y, ((SWEET.hi - SWEET.lo) / 100) * w, 30, 8);
+  ctx.fill();
+  text(ctx, "SWEET", x + ((SWEET.lo + SWEET.hi) / 200) * w, y + 16,
+    { size: 13, weight: 900, color: "#06402a", align: "center" });
+  // Fill up to current power.
   const grad = ctx.createLinearGradient(x, 0, x + w, 0);
-  grad.addColorStop(0, "#6fc3ff");
-  grad.addColorStop(0.6, "#ffd166");
-  grad.addColorStop(1, "#ff7a5c");
+  grad.addColorStop(0, "#2fe8dc");
+  grad.addColorStop(0.66, "#ffe14d");
+  grad.addColorStop(1, "#ff5a3c");
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.roundRect(x, y, Math.max(10, w * world.power), h, 8);
+  ctx.roundRect(x, y, Math.max(16, (world.power / 100) * w), 30, 15);
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.5)";
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.stroke();
+  text(ctx, `${Math.round(world.power)}%`, VIEW.width / 2, y + 52,
+    { size: 20, weight: 900, align: "center" });
 }
 
 function drawBitePrompt(ctx, world) {
-  const b = world.bobber;
-  if (!b) return;
-  const bounce = Math.abs(Math.sin(world.time * 14)) * 10;
-  ctx.fillStyle = "#ffd166";
-  ctx.strokeStyle = "#7a5410";
+  const bx = world.bobber.x;
+  const bounce = Math.abs(Math.sin(world.time * 10)) * 12;
+  ctx.save();
+  ctx.fillStyle = "#ffe14d";
+  ctx.strokeStyle = "#8a5a00";
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(b.x, SURFACE_Y - 74 - bounce, 27, 0, Math.PI * 2);
+  ctx.arc(bx, 268 - bounce, 30, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  text(ctx, "!", b.x, SURFACE_Y - 72 - bounce, 40, "#5c3d08", "center", 900);
-  text(ctx, "BITE!", b.x, SURFACE_Y - 118 - bounce, 30, "#ffd166", "center", 900);
-}
-
-function meter(ctx, x, y, w, h, frac, zones, label, valueText) {
-  pill(ctx, x - 12, y - 30, w + 24, h + 48, "rgba(8,24,40,0.8)");
-  text(ctx, label, x, y - 14, 17, "#ffe9c4");
-  if (valueText) text(ctx, valueText, x + w, y - 14, 16, "#dff2ff", "right");
-  ctx.fillStyle = "rgba(255,255,255,0.13)";
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill();
-  for (const [from, to, color] of zones) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x + w * from, y, w * (to - from), h);
-  }
-  const nx = x + w * clamp(frac, 0, 1);
-  ctx.fillStyle = "#ffffff";
-  ctx.strokeStyle = "rgba(0,0,0,0.55)";
-  ctx.lineWidth = 2;
-  ctx.fillRect(nx - 2, y - 3, 4, h + 6);
-  ctx.beginPath();
-  ctx.moveTo(nx, y + h + 4);
-  ctx.lineTo(nx - 8, y + h + 15);
-  ctx.lineTo(nx + 8, y + h + 15);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(255,255,255,0.5)";
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.stroke();
+  text(ctx, "!", bx, 270 - bounce, { size: 42, weight: 900, color: "#5c3a00", align: "center" });
+  pill(ctx, VIEW.width / 2 - 190, 150, 380, 46, "rgba(190,52,20,0.92)");
+  text(ctx, "BITE! Press SPACE!", VIEW.width / 2, 174, { size: 24, weight: 900, align: "center" });
+  ctx.restore();
 }
 
 function drawFightMeters(ctx, world) {
-  const f = world.fight;
-  meter(ctx, 330, 108, 470, 26, f.tension / 100, [
-    [0, 0.08, "rgba(111,195,255,0.55)"],       // slack danger
-    [0.08, 0.45, "rgba(110,230,150,0.65)"],    // safe
-    [0.45, 0.78, "rgba(255,209,102,0.8)"],     // working hard
-    [0.78, 1, "rgba(255,90,70,0.9)"],          // snap zone
-  ], "TENSION", f.tension > 82 ? "EASE OFF!" : f.tension < 12 ? "TOO SLACK!" : `${Math.round(f.tension)}%`);
+  const fight = world.fight;
+  const w = 620;
+  const x = VIEW.width / 2 - w / 2;
+  const y = VIEW.height - 176;
+  pill(ctx, x - 20, y - 52, w + 40, 128, "rgba(4,42,64,0.88)");
+  text(ctx, `${fight.species.name} — ${fight.specimen.weight.toFixed(1)} kg`,
+    VIEW.width / 2, y - 28, { size: 21, weight: 900, color: RARITY[fight.species.rarity].color, align: "center" });
 
-  meter(ctx, 365, 178, 400, 18, f.stamina, [
-    [0, 1, "rgba(111,195,255,0.55)"],
-  ], `${f.species.name} stamina`, `${f.distance.toFixed(1)} m out`);
+  // Tension bar with danger zone.
+  const cap = fight.tensionCap;
+  const frac = clamp(fight.tension / cap, 0, 1);
+  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 28, 14);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,60,60,0.55)";
+  ctx.beginPath();
+  ctx.roundRect(x + w * 0.78, y, w * 0.22, 28, 10);
+  ctx.fill();
+  const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+  grad.addColorStop(0, "#2fe8dc");
+  grad.addColorStop(0.6, "#ffe14d");
+  grad.addColorStop(1, "#ff3c3c");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.roundRect(x, y, Math.max(18, frac * w), 28, 14);
+  ctx.fill();
+  text(ctx, frac > 0.78 ? "⚠ EASE OFF — LINE ABOUT TO SNAP!" : "LINE TENSION — hold SPACE to reel, release to cool",
+    VIEW.width / 2, y + 15, { size: 15.5, weight: 900, color: frac > 0.78 ? "#ffffff" : "#06303e", align: "center" });
 
-  // Counter prompt: a big arrow the player must match with A or D.
-  if (f.counter) {
-    const dir = f.counter.dir;
-    const pulse = 1 + Math.sin(world.time * 16) * 0.07;
+  // Fish stamina bar.
+  const sy = y + 40;
+  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  ctx.beginPath();
+  ctx.roundRect(x, sy, w, 20, 10);
+  ctx.fill();
+  ctx.fillStyle = "#5ff2b0";
+  ctx.beginPath();
+  ctx.roundRect(x, sy, Math.max(12, (fight.stamina / 100) * w), 20, 10);
+  ctx.fill();
+  text(ctx, `FISH STAMINA ${Math.ceil(fight.stamina)}%`, VIEW.width / 2, sy + 11,
+    { size: 13.5, weight: 900, color: "#06402a", align: "center" });
+
+  // Counter-surge prompt.
+  if (fight.surgeDir) {
+    const key = fight.surgeDir < 0 ? "A" : "D";
+    const arrow = fight.surgeDir < 0 ? "◀" : "▶";
+    const pulse = 1 + Math.sin(world.time * 14) * 0.06;
     ctx.save();
-    ctx.translate(VIEW.width / 2, 262);
+    ctx.translate(VIEW.width / 2, 196);
     ctx.scale(pulse, pulse);
-    pill(ctx, -168, -30, 336, 60, "rgba(120,50,10,0.88)");
-    text(ctx, dir < 0 ? "◀◀  PRESS A" : "PRESS D  ▶▶", 0, 1, 32, "#ffe9c4", "center", 900);
+    pill(ctx, -230, -30, 460, 60, "rgba(190,52,20,0.94)");
+    text(ctx, `${arrow} SURGE! Press ${key} ${arrow}`, 0, 2, { size: 30, weight: 900, align: "center" });
     ctx.restore();
-  } else if (f.surge?.kind === "dive") {
-    pill(ctx, VIEW.width / 2 - 190, 232, 380, 52, "rgba(10,50,80,0.88)");
-    text(ctx, "IT DIVES — RELEASE!", VIEW.width / 2, 259, 26, "#bfe6ff", "center", 900);
-  } else if (f.surge?.kind === "pull") {
-    pill(ctx, VIEW.width / 2 - 170, 232, 340, 52, "rgba(90,30,20,0.85)");
-    text(ctx, "IT SURGES!", VIEW.width / 2, 259, 26, "#ffd9c9", "center", 900);
   }
 }
 
 function drawCaughtCard(ctx, world) {
   const card = world.caughtCard;
   const species = card.species;
-  const w = 470;
-  const h = 332;
-  const x = (VIEW.width - w) / 2 + 190;
-  const y = 138;
-  ctx.fillStyle = "rgba(10,28,46,0.92)";
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.fill();
+  const x = 756;
+  const y = 196;
+  const w = 452;
+  const h = 300;
+  ctx.save();
+  ctx.fillStyle = "rgba(4,52,78,0.92)";
   ctx.strokeStyle = RARITY[species.rarity].color;
   ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 20);
+  ctx.fill();
   ctx.stroke();
-
-  text(ctx, card.hook === "PERFECT" ? "PERFECT CATCH!" : "CAUGHT!", x + w / 2, y + 34,
-    30, "#ffd166", "center", 900);
-  if (card.isRecord) {
-    // A ribbon across the card corner: this one beat your best ever.
-    ctx.save();
-    ctx.translate(x + w - 86, y + 30);
-    ctx.rotate(0.32);
-    ctx.fillStyle = "#ffd166";
-    ctx.beginPath(); ctx.roundRect(-92, -16, 184, 32, 8); ctx.fill();
-    text(ctx, "♛ NEW RECORD!", 0, 1, 19, "#5c3d08", "center", 900);
-    ctx.restore();
-  }
-  drawFish(ctx, species, x + w / 2, y + 104, 150, 1, world.time * 6, { mouthOpen: 0.4 });
-  text(ctx, species.name, x + w / 2, y + 168, 30, "#ffffff", "center", 900);
-  const stars = "★".repeat(species.rarity + 1) + "☆".repeat(4 - species.rarity);
-  text(ctx, `${stars}  ${RARITY[species.rarity].label}`,
-    x + w / 2, y + 198, 20, RARITY[species.rarity].color, "center", 900);
-  text(ctx, `${card.weight.toFixed(1)} kg · ${card.lengthCm} cm · ${card.zone} water`,
-    x + w / 2, y + 226, 19, "#dff2ff", "center");
-  const extras = [];
-  if (card.combo > 1) extras.push(`combo x${card.combo}`);
-  if (card.hookMult > 1) extras.push("perfect x1.5");
-  if (card.goldenMult > 1) extras.push("golden hour x1.5");
-  if (card.bait) extras.push(specialBaitById(card.bait)?.name ?? "special bait");
-  text(ctx, `Worth ${card.value} coins${extras.length ? "  (" + extras.join(" · ") + ")" : ""}`,
-    x + w / 2, y + 256, 19, "#ffe9c4", "center");
-  text(ctx, `"${species.blurb}"`, x + w / 2, y + 288, 16, "rgba(210,230,248,0.9)", "center", 600);
-  if (species.rarity >= 4) {
-    text(ctx, "★ A legend of the bay, in your bucket ★", x + w / 2, y + 312,
-      16, "#ffd166", "center", 800);
-  }
+  text(ctx, card.hook === "PERFECT" ? "PERFECT HOOK!" : "CAUGHT!", x + w / 2, y + 36,
+    { size: 30, weight: 900, color: card.hook === "PERFECT" ? "#ffe14d" : "#ffffff", align: "center" });
+  text(ctx, species.name, x + w / 2, y + 82,
+    { size: 36, weight: 900, color: RARITY[species.rarity].color, align: "center" });
+  text(ctx, `${"★".repeat(species.rarity + 1)} ${RARITY[species.rarity].label}`,
+    x + w / 2, y + 116, { size: 19, weight: 800, color: RARITY[species.rarity].color, align: "center" });
+  text(ctx, `${card.specimen.weight.toFixed(1)} kg · ${card.specimen.lengthCm} cm`,
+    x + w / 2, y + 152, { size: 27, weight: 900, align: "center" });
+  const tags = [];
+  if (card.prism) tags.push("Prism Hour x1.5");
+  if (card.vent) tags.push("Vent Rush");
+  if (card.isRecord) tags.push("NEW RECORD!");
+  if (card.isNew) tags.push("New species!");
+  text(ctx, tags.length ? tags.join(" · ") : species.blurb, x + w / 2, y + 188,
+    { size: 16.5, weight: 700, color: "#a8ecff", align: "center" });
+  text(ctx, `Worth ${card.value} coins at the Rim Shop`, x + w / 2, y + 226,
+    { size: 20, weight: 800, color: "#ffe14d", align: "center" });
+  text(ctx, "SPACE to cast again · L logbook · B shop", x + w / 2, y + 264,
+    { size: 15.5, weight: 600, color: "#dff6ff", align: "center" });
+  ctx.restore();
 }
 
-function drawMessage(ctx, world) {
-  if (!world.message || world.time > world.message.until) return;
-  const remain = world.message.until - world.time;
-  ctx.globalAlpha = clamp(remain / 0.4, 0, 1);
-  text(ctx, world.message.text, VIEW.width / 2 + 120, 96, 44, world.message.color, "center", 900);
-  if (world.message.sub) {
-    text(ctx, world.message.sub, VIEW.width / 2 + 120, 132, 20, "#eaf4ff", "center", 600);
+// Cover treatment: huge title, one nameplate, nothing else. The fish is
+// the subject; the HUD gets out of the way.
+function drawCinematic(ctx, world) {
+  ctx.save();
+  ctx.shadowColor = "rgba(0,50,80,0.55)";
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 5;
+  text(ctx, "CALDERA CATCH", VIEW.width / 2, 74,
+    { size: 92, weight: 900, color: "#ffffff", align: "center" });
+  ctx.shadowBlur = 8;
+  text(ctx, "Fishing the turquoise crater lake", VIEW.width / 2, 132,
+    { size: 27, weight: 800, color: "#e8fbff", align: "center" });
+  ctx.restore();
+
+  if (world.coverFish) {
+    const species = world.coverFish;
+    pill(ctx, VIEW.width / 2 - 330, VIEW.height - 104, 660, 76, "rgba(4,52,78,0.88)");
+    text(ctx, `★ LEGENDARY ★  ${species.name}`, VIEW.width / 2, VIEW.height - 78,
+      { size: 31, weight: 900, color: "#ffe14d", align: "center" });
+    text(ctx, "Vent Rush + Prism Hour — the Crownfish breaches!",
+      VIEW.width / 2, VIEW.height - 44, { size: 18, weight: 700, color: "#dff6ff", align: "center" });
   }
-  ctx.globalAlpha = 1;
-}
-
-function drawToast(ctx, world) {
-  if (!world.toast || world.time > world.toast.until) return;
-  const remain = world.toast.until - world.time;
-  ctx.globalAlpha = clamp(remain / 0.4, 0, 1);
-  ctx.font = `700 18px ${FONT}`;
-  const w = ctx.measureText(world.toast.text).width + 40;
-  pill(ctx, (VIEW.width - w) / 2, 56, w, 38, "rgba(8,24,40,0.82)");
-  text(ctx, world.toast.text, VIEW.width / 2, 76, 18, "#ffe9c4", "center");
-  ctx.globalAlpha = 1;
-}
-
-function drawPaused(ctx) {
-  ctx.fillStyle = "rgba(6,16,30,0.55)";
-  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  text(ctx, "PAUSED", VIEW.width / 2, VIEW.height / 2 - 20, 56, "#ffffff", "center", 900);
-  text(ctx, "Press P to keep fishing", VIEW.width / 2, VIEW.height / 2 + 30, 22, "#cfe4f5", "center", 600);
 }
 
 export function drawTitle(ctx, world) {
-  if (world.mode !== "title") return;
-  // Warm vignette so the title sits on the dusk scene, not over a void.
-  const grad = ctx.createRadialGradient(640, 330, 120, 640, 360, 760);
-  grad.addColorStop(0, "rgba(10,20,40,0.05)");
-  grad.addColorStop(1, "rgba(6,14,30,0.55)");
-  ctx.fillStyle = grad;
+  if (world.mode !== "title" || world.cinematic) return;
+  ctx.save();
+  ctx.fillStyle = "rgba(3,42,66,0.34)";
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.shadowColor = "rgba(0,50,80,0.6)";
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
+  text(ctx, "CALDERA CATCH", VIEW.width / 2, 150,
+    { size: 104, weight: 900, color: "#ffffff", align: "center" });
+  ctx.shadowBlur = 8;
+  text(ctx, "Fishing the turquoise crater lake — vent rushes, prism hours, legendary crowns",
+    VIEW.width / 2, 218, { size: 23, weight: 800, color: "#e8fbff", align: "center" });
+  ctx.restore();
 
-  text(ctx, "LANTERN TIDE", 760, 168, 92, "#ffd98a", "center", 900);
-  text(ctx, "a dusk fishing game", 760, 226, 28, "#ffe9c4", "center", 600);
-  const pulse = 0.75 + Math.sin(world.time * 3.2) * 0.25;
-  ctx.globalAlpha = pulse;
-  text(ctx, "Press Enter / Click to cast", 760, 306, 32, "#ffffff", "center", 900);
-  ctx.globalAlpha = 1;
-
+  pill(ctx, VIEW.width / 2 - 400, 268, 800, 196, "rgba(4,52,78,0.9)");
   const lines = [
-    "Aim with the mouse · hold SPACE to charge, release in the green",
-    "Strike on the BITE! · hold to reel, ease off in the red",
-    "A / D counters the darts · L logbook · B shop · 1/2/3 spots",
+    "Hold SPACE to charge, release in the green sweet spot to cast.",
+    "Press SPACE the instant the ! pops — fast hands hook PERFECT.",
+    "Hold to reel, ease off before the line snaps, A/D counters surges.",
+    "Cast into an erupting VENT for a rush of rare fish.",
+    "Sell the haul when the Mineral Market peaks (Coral Afternoon x1.45).",
+    "14 species · 3 spots · logbook, Rim Shop, quests, legendaries.",
   ];
-  pill(ctx, 760 - 330, 348, 660, 108, "rgba(8,24,40,0.66)");
   lines.forEach((line, i) => {
-    text(ctx, line, 760, 376 + i * 32, 19, "#dff2ff", "center", 600);
+    text(ctx, line, VIEW.width / 2, 300 + i * 29,
+      { size: 18.5, weight: 650, color: i === 3 ? "#ffb59d" : "#ffffff", align: "center" });
   });
+  const pulse = 1 + Math.sin(world.time * 4) * 0.04;
+  ctx.save();
+  ctx.translate(VIEW.width / 2, 528);
+  ctx.scale(pulse, pulse);
+  pill(ctx, -240, -32, 480, 64, "rgba(255,107,74,0.95)");
+  text(ctx, "▶  PRESS SPACE TO FISH", 0, 2, { size: 27, weight: 900, align: "center" });
+  ctx.restore();
 }

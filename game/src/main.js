@@ -1,6 +1,6 @@
-// Lantern Tide — entry point. Wires input, the game state machine and
+// CALDERA CATCH — entry point. Wires input, the game state machine and
 // the painters into one requestAnimationFrame loop. With ?shot=<name>
-// it instead renders a single frozen staged scene (see shots.js), which
+// it renders a single frozen staged scene instead (see shots.js), which
 // is how the entry screenshots are produced from the real game.
 
 import { createGame, updateGame } from "./game.js";
@@ -14,13 +14,14 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 document.getElementById("stage").classList.add("ready");
 
-const shotName = new URLSearchParams(window.location.search).get("shot");
+const params = new URLSearchParams(window.location.search);
+const shotName = params.get("shot");
 const isShot = SHOT_NAMES.includes(shotName);
 
-const world = createGame(isShot ? 20261213 : null);
+const world = createGame(isShot ? 20261214 : null);
 // Inspection hook for smoke tests, only when explicitly requested.
-if (new URLSearchParams(window.location.search).has("debug")) {
-  window.__lanternTide = world;
+if (params.has("debug")) {
+  window.__calderaCatch = world;
 }
 initInput(canvas);
 
@@ -34,7 +35,6 @@ function draw() {
 if (isShot) {
   stageShot(world, shotName);
   draw();
-  // A second pass once layout settles, so headless captures are stable.
   requestAnimationFrame(draw);
 } else {
   let last = performance.now();

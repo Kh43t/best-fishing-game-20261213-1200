@@ -1,162 +1,176 @@
-// Lantern Tide — the fourteen fish of the bay. Every species is original:
-// name, silhouette, palette, habitat and fighting temperament. fishart.js
-// turns the shape numbers below into a drawn fish; game.js turns the
-// temperament numbers into a fight.
+// CALDERA CATCH — the fourteen fish of the crater lake. Names,
+// silhouettes, palettes, habitats and temperaments are all original.
+// fishart.js turns the shape numbers into a drawn fish; game.js turns
+// the fight numbers into a struggle.
 
 export const SPECIES = [
   {
-    id: "sardine", name: "Lantern Sardine", rarity: 0,
-    zones: ["shallows"], phases: ["dawn", "noon", "dusk"], spots: ["dock", "reef", "mangrove"],
-    weightKg: [0.1, 0.5], valuePerKg: 26,
-    body: "#bcd9ea", belly: "#eef7fc", fin: "#7fb2cc", stripe: "#ffd166",
-    shape: { length: 1, height: 0.34, tail: 0.34, round: 0.4 }, pattern: "stripe",
-    fight: { strength: 0.25, stamina: 0.3, surge: 0.2, dart: 0.3 },
-    blurb: "Gathers under the dock lamps at dusk.",
+    id: "guppy", name: "Opal Guppy", rarity: 0,
+    zones: ["shelf"], phases: ["morning", "noon", "afternoon"],
+    spots: ["terrace", "deep", "fumarole"],
+    weightKg: [0.1, 0.5], valuePerKg: 30,
+    body: "#bdf3ff", belly: "#ffffff", fin: "#ff9d76", stripe: "#ff6b9d",
+    shape: { length: 0.95, height: 0.36, tail: 0.5, round: 0.45 }, pattern: "spots",
+    fight: { strength: 0.22, stamina: 0.28, surge: 0.2, dart: 0.4 },
+    blurb: "A living opal with a coral tail.",
   },
   {
-    id: "perch", name: "Amber Perch", rarity: 0,
-    zones: ["shallows", "reef"], phases: ["dawn", "noon", "dusk", "night"], spots: ["dock", "mangrove"],
-    weightKg: [0.4, 1.6], valuePerKg: 30,
-    body: "#e8a34c", belly: "#ffe3b3", fin: "#c97a2e", stripe: "#8a4f1d",
-    shape: { length: 1, height: 0.52, tail: 0.3, round: 0.7 }, pattern: "bars",
-    fight: { strength: 0.4, stamina: 0.45, surge: 0.3, dart: 0.35 },
-    blurb: "A cheerful brawler for its size.",
+    id: "barb", name: "Sulfur Barb", rarity: 0,
+    zones: ["shelf", "slope"], phases: ["morning", "noon", "afternoon", "night"],
+    spots: ["terrace", "fumarole"],
+    weightKg: [0.4, 1.7], valuePerKg: 34,
+    body: "#ffd23f", belly: "#fff3b0", fin: "#ff8c42", stripe: "#7a4a12",
+    shape: { length: 1, height: 0.52, tail: 0.32, round: 0.7 }, pattern: "bars",
+    fight: { strength: 0.42, stamina: 0.45, surge: 0.32, dart: 0.35 },
+    blurb: "Yellow as the crust it grazes on.",
   },
   {
-    id: "mullet", name: "Silver Mullet", rarity: 0,
-    zones: ["shallows"], phases: ["dawn", "noon"], spots: ["dock", "mangrove"],
-    weightKg: [0.5, 2.0], valuePerKg: 24,
-    body: "#c9d6dd", belly: "#f4f9fb", fin: "#93a9b4", stripe: "#5f7d8c",
-    shape: { length: 1.15, height: 0.4, tail: 0.36, round: 0.5 }, pattern: "stripe",
-    fight: { strength: 0.45, stamina: 0.5, surge: 0.45, dart: 0.6 },
-    blurb: "Leaps first, thinks later.",
+    id: "perch", name: "Pumice Perch", rarity: 0,
+    zones: ["shelf"], phases: ["morning", "noon"],
+    spots: ["terrace", "deep"],
+    weightKg: [0.5, 2.1], valuePerKg: 28,
+    body: "#d8e6e2", belly: "#ffffff", fin: "#8fb8ad", stripe: "#ff7a59",
+    shape: { length: 1.12, height: 0.42, tail: 0.38, round: 0.55 }, pattern: "stripe",
+    fight: { strength: 0.46, stamina: 0.5, surge: 0.45, dart: 0.6 },
+    blurb: "Leaps clean out of the shallows for fun.",
   },
   {
-    id: "snapper", name: "Coral Snapper", rarity: 1,
-    zones: ["reef"], phases: ["noon", "dusk"], spots: ["reef", "dock"],
-    weightKg: [0.8, 3.2], valuePerKg: 44,
-    body: "#e86a5e", belly: "#ffd9c9", fin: "#b63f34", stripe: "#fff1e0",
-    shape: { length: 1, height: 0.56, tail: 0.34, round: 0.75 }, pattern: "spots",
-    fight: { strength: 0.55, stamina: 0.55, surge: 0.5, dart: 0.4 },
-    blurb: "Guards its coral head like a landlord.",
+    id: "tetra", name: "Turquoise Tetra", rarity: 1,
+    zones: ["slope"], phases: ["noon", "afternoon"],
+    spots: ["deep", "terrace"],
+    weightKg: [0.7, 2.8], valuePerKg: 52,
+    body: "#12c2d4", belly: "#d9fbff", fin: "#0a7d99", stripe: "#ffe14d",
+    shape: { length: 1, height: 0.54, tail: 0.36, round: 0.72 }, pattern: "chevron",
+    fight: { strength: 0.55, stamina: 0.55, surge: 0.5, dart: 0.45 },
+    blurb: "The lake's own colour, swimming.",
   },
   {
-    id: "grouper", name: "Moss Grouper", rarity: 1,
-    zones: ["reef", "deep"], phases: ["dusk", "night"], spots: ["reef", "mangrove"],
-    weightKg: [1.5, 5.5], valuePerKg: 40,
-    body: "#6f8f5a", belly: "#cfe0b8", fin: "#4c6b3a", stripe: "#39512a",
-    shape: { length: 1.05, height: 0.6, tail: 0.3, round: 0.9 }, pattern: "blotch",
-    fight: { strength: 0.7, stamina: 0.7, surge: 0.35, dart: 0.2 },
-    blurb: "Slow, heavy, and deeply offended.",
+    id: "cichlid", name: "Coral Cichlid", rarity: 1,
+    zones: ["shelf", "slope"], phases: ["morning", "noon", "afternoon"],
+    spots: ["terrace", "fumarole"],
+    weightKg: [0.9, 3.4], valuePerKg: 50,
+    body: "#ff7a59", belly: "#ffe0d1", fin: "#d94f30", stripe: "#fff3e0",
+    shape: { length: 1, height: 0.58, tail: 0.34, round: 0.78 }, pattern: "spots",
+    fight: { strength: 0.58, stamina: 0.6, surge: 0.48, dart: 0.4 },
+    blurb: "Guards its mineral shelf like a landlord.",
   },
   {
-    id: "trevally", name: "Dart Trevally", rarity: 1,
-    zones: ["reef", "deep"], phases: ["dawn", "noon", "dusk"], spots: ["reef", "dock"],
-    weightKg: [1.0, 4.0], valuePerKg: 48,
-    body: "#4f9db8", belly: "#d8f2f7", fin: "#2e7089", stripe: "#ffe28a",
-    shape: { length: 1.2, height: 0.46, tail: 0.42, round: 0.55 }, pattern: "stripe",
-    fight: { strength: 0.65, stamina: 0.6, surge: 0.7, dart: 0.85 },
-    blurb: "All muscle and sudden decisions.",
-  },
-  {
-    id: "catfish", name: "Mangrove Catfish", rarity: 1,
-    zones: ["shallows", "reef"], phases: ["dusk", "night"], spots: ["mangrove"],
-    weightKg: [1.2, 4.5], valuePerKg: 38,
-    body: "#7a6a8f", belly: "#cfc4de", fin: "#55476b", stripe: "#3e3352",
-    shape: { length: 1.25, height: 0.44, tail: 0.32, round: 0.65 }, pattern: "plain",
+    id: "catfish", name: "Basalt Catfish", rarity: 1,
+    zones: ["slope", "abyss"], phases: ["afternoon", "night"],
+    spots: ["fumarole", "deep"],
+    weightKg: [1.6, 5.8], valuePerKg: 46,
+    body: "#4a4e69", belly: "#c9cbe0", fin: "#2e3150", stripe: "#9bf6ff",
+    shape: { length: 1.18, height: 0.5, tail: 0.3, round: 0.82 }, pattern: "blotch",
     whiskers: true,
-    fight: { strength: 0.6, stamina: 0.75, surge: 0.4, dart: 0.25 },
-    blurb: "Whiskers first into every shadow.",
+    fight: { strength: 0.72, stamina: 0.72, surge: 0.36, dart: 0.22 },
+    blurb: "Black stone that decided to swim.",
   },
   {
-    id: "angelfish", name: "Emperor Angelfish", rarity: 2,
-    zones: ["reef"], phases: ["noon", "dusk"], spots: ["reef"],
-    weightKg: [0.6, 2.2], valuePerKg: 85,
-    body: "#3f6fd8", belly: "#bcd4ff", fin: "#ffd166", stripe: "#ffe9a8",
-    shape: { length: 0.9, height: 0.78, tail: 0.3, round: 0.95 }, pattern: "rings",
-    fight: { strength: 0.5, stamina: 0.5, surge: 0.55, dart: 0.7 },
-    blurb: "Wears the reef like a crown.",
+    id: "puffer", name: "Glass Puffer", rarity: 1,
+    zones: ["shelf", "slope"], phases: ["noon", "afternoon", "night"],
+    spots: ["terrace", "deep"],
+    weightKg: [0.6, 2.4], valuePerKg: 58,
+    body: "#a8ecd8", belly: "#f4fff8", fin: "#5fc9a7", stripe: "#ff6b9d",
+    shape: { length: 0.88, height: 0.74, tail: 0.26, round: 1 }, pattern: "spots",
+    spikes: true,
+    fight: { strength: 0.5, stamina: 0.58, surge: 0.42, dart: 0.3 },
+    blurb: "Inflates when offended. Often offended.",
   },
   {
-    id: "tuna", name: "Bluefin Runner", rarity: 2,
-    zones: ["deep"], phases: ["dawn", "noon"], spots: ["dock", "reef"],
-    weightKg: [3.0, 9.0], valuePerKg: 62,
-    body: "#2e5f9e", belly: "#dfeefb", fin: "#1d4068", stripe: "#9fd0e8",
-    shape: { length: 1.35, height: 0.48, tail: 0.44, round: 0.6 }, pattern: "stripe",
-    fight: { strength: 0.85, stamina: 0.85, surge: 0.8, dart: 0.6 },
-    blurb: "A torpedo with opinions.",
+    id: "angel", name: "Crystal Angelfish", rarity: 2,
+    zones: ["slope"], phases: ["noon", "afternoon"],
+    spots: ["deep"],
+    weightKg: [0.6, 2.3], valuePerKg: 96,
+    body: "#7fe7ff", belly: "#ffffff", fin: "#ff8ae2", stripe: "#ffffff",
+    shape: { length: 0.88, height: 0.86, tail: 0.3, round: 0.95 }, pattern: "rings",
+    fight: { strength: 0.52, stamina: 0.52, surge: 0.56, dart: 0.72 },
+    blurb: "A pane of lake-light with fins.",
   },
   {
-    id: "eel", name: "Moon Eel", rarity: 2,
-    zones: ["deep", "reef"], phases: ["night"], spots: ["mangrove", "reef"],
-    weightKg: [0.8, 3.0], valuePerKg: 95,
-    body: "#b8c9d9", belly: "#eef4fa", fin: "#8fb8d8", stripe: "#7fe0ff",
-    shape: { length: 1.7, height: 0.3, tail: 0.22, round: 0.35 }, pattern: "glow",
-    fight: { strength: 0.55, stamina: 0.65, surge: 0.65, dart: 0.9 },
-    blurb: "Glows faintly when the moon is up.",
+    id: "pike", name: "Obsidian Pike", rarity: 2,
+    zones: ["abyss"], phases: ["morning", "noon"],
+    spots: ["deep", "fumarole"],
+    weightKg: [3.2, 9.5], valuePerKg: 70,
+    body: "#22304a", belly: "#bfe9ff", fin: "#101b2e", stripe: "#2fe8dc",
+    shape: { length: 1.42, height: 0.44, tail: 0.44, round: 0.58 }, pattern: "stripe",
+    fight: { strength: 0.88, stamina: 0.86, surge: 0.82, dart: 0.62 },
+    blurb: "A black-glass torpedo with opinions.",
   },
   {
-    id: "koi", name: "Golden Koi", rarity: 3,
-    zones: ["shallows"], phases: ["dawn", "dusk"], spots: ["dock", "mangrove"],
-    weightKg: [1.0, 3.5], valuePerKg: 160,
-    body: "#f5b93f", belly: "#fff0c4", fin: "#e08a1e", stripe: "#fff7dd",
-    shape: { length: 1.1, height: 0.5, tail: 0.48, round: 0.7 }, pattern: "spots",
-    whiskers: true,
-    fight: { strength: 0.6, stamina: 0.8, surge: 0.6, dart: 0.75 },
-    blurb: "Old dock legend: luck follows it home.",
+    id: "eel", name: "Steam Eel", rarity: 2,
+    zones: ["abyss", "slope"], phases: ["night", "afternoon"],
+    spots: ["fumarole", "deep"],
+    weightKg: [0.9, 3.2], valuePerKg: 108,
+    body: "#e8f6f2", belly: "#ffffff", fin: "#9adbc8", stripe: "#12c2d4",
+    shape: { length: 1.78, height: 0.3, tail: 0.22, round: 0.36 }, pattern: "glow",
+    fight: { strength: 0.56, stamina: 0.66, surge: 0.66, dart: 0.92 },
+    blurb: "Rides the vent bubbles like a lift.",
   },
   {
-    id: "leviathan", name: "Lantern Leviathan", rarity: 4,
-    zones: ["deep"], phases: ["night", "dusk"], spots: ["reef", "dock", "mangrove"],
-    weightKg: [6.0, 14.0], valuePerKg: 220,
-    body: "#274b73", belly: "#9fd0e8", fin: "#16324f", stripe: "#ffd166",
-    shape: { length: 1.45, height: 0.58, tail: 0.5, round: 0.8 }, pattern: "glow",
-    lantern: true,
-    fight: { strength: 1, stamina: 1, surge: 0.9, dart: 0.7 },
-    blurb: "Carries its own light into the deep.",
+    id: "gar", name: "Prism Gar", rarity: 3,
+    zones: ["abyss", "slope"], phases: ["morning", "afternoon"],
+    spots: ["deep", "terrace"],
+    weightKg: [2.2, 6.5], valuePerKg: 150,
+    body: "#ff6b9d", belly: "#ffe3ef", fin: "#7b5cff", stripe: "#ffe14d",
+    shape: { length: 1.5, height: 0.4, tail: 0.4, round: 0.52 }, pattern: "chevron",
+    fight: { strength: 0.8, stamina: 0.84, surge: 0.78, dart: 0.7 },
+    blurb: "Every scale throws a different colour.",
   },
   {
-    // Gated legendary: only rides in on a breezy/rainy dawn or dusk,
-    // unless a Golden Lure is shining on the hook.
-    id: "aurora", name: "Aurora Sailfin", rarity: 4,
-    zones: ["deep", "reef"], phases: ["dawn", "dusk"], spots: ["dock", "reef"],
-    weightKg: [4.5, 10.5], valuePerKg: 260,
-    body: "#6558c8", belly: "#e6dcff", fin: "#c95fa8", stripe: "#7fe8c9",
-    shape: { length: 1.3, height: 0.72, tail: 0.46, round: 0.62 }, pattern: "glow",
-    sail: true,
-    gate: { weathers: ["breezy", "rain"], bait: "golden" },
-    fight: { strength: 0.95, stamina: 0.92, surge: 0.85, dart: 0.8 },
-    blurb: "Its sail catches colours the sky has not invented yet.",
+    id: "discus", name: "Magma Discus", rarity: 3,
+    zones: ["slope", "shelf"], phases: ["noon", "afternoon"],
+    spots: ["fumarole", "terrace"],
+    weightKg: [1.1, 3.8], valuePerKg: 175,
+    body: "#ff5a3c", belly: "#ffd9a8", fin: "#c22e4a", stripe: "#ffe14d",
+    shape: { length: 0.92, height: 0.92, tail: 0.28, round: 1 }, pattern: "rings",
+    fight: { strength: 0.62, stamina: 0.8, surge: 0.6, dart: 0.76 },
+    blurb: "A disc of cooling lava that never cooled.",
   },
   {
-    // Gated legendary: a rainy-night hunter of the mangrove shadows,
-    // unless moon moths are fluttering on the line.
-    id: "serpent", name: "Tideglass Serpent", rarity: 4,
-    zones: ["deep", "reef"], phases: ["night"], spots: ["mangrove", "reef"],
-    weightKg: [3.5, 9.0], valuePerKg: 300,
-    body: "#9fd8d2", belly: "#f2fffb", fin: "#4fa8a0", stripe: "#c9a8ff",
-    shape: { length: 1.85, height: 0.34, tail: 0.3, round: 0.4 }, pattern: "glow",
-    whiskers: true,
-    gate: { weathers: ["rain"], bait: "moon" },
-    fight: { strength: 0.9, stamina: 0.88, surge: 0.75, dart: 0.95 },
-    blurb: "Clear as blown glass, until it decides not to be.",
+    // Gated legendary: needs a Prism Pearl on the hook, or breeze/steam
+    // weather with the bobber sitting in an erupting vent.
+    id: "crownfish", name: "Caldera Crownfish", rarity: 4,
+    zones: ["abyss", "slope"], phases: ["morning", "noon", "afternoon"],
+    spots: ["deep", "terrace"],
+    weightKg: [5.0, 11.5], valuePerKg: 300,
+    body: "#ff8a3c", belly: "#fff1d6", fin: "#ff3c78", stripe: "#2fe8dc",
+    shape: { length: 1.28, height: 0.74, tail: 0.5, round: 0.66 }, pattern: "glow",
+    sail: true, crown: true,
+    gate: { weathers: ["breeze", "steam"], bait: "prism" },
+    fight: { strength: 0.98, stamina: 0.95, surge: 0.88, dart: 0.82 },
+    blurb: "Wears the crater rim as a crown of fins.",
+  },
+  {
+    // Gated legendary: needs a Sulfur Moth Jar, or a rain squall at
+    // night with the bobber in an erupting vent.
+    id: "emperor", name: "Obsidian Emperor", rarity: 4,
+    zones: ["abyss", "slope"], phases: ["night"],
+    spots: ["fumarole", "deep"],
+    weightKg: [4.0, 10.0], valuePerKg: 340,
+    body: "#2a1e4f", belly: "#8f7fe8", fin: "#170f33", stripe: "#5ff2b0",
+    shape: { length: 1.72, height: 0.42, tail: 0.36, round: 0.5 }, pattern: "glow",
+    whiskers: true, crown: true,
+    gate: { weathers: ["squall"], bait: "sulfur" },
+    fight: { strength: 0.94, stamina: 0.92, surge: 0.8, dart: 0.95 },
+    blurb: "The deep's black emperor, lit from within.",
   },
 ];
 
 export const speciesById = (id) => SPECIES.find((s) => s.id === id);
 
-// Pick which species bites, given where the bobber landed and the state
-// of the bay. Rarity is exponentially unlikely; bait, weather and the
-// lantern all tilt the odds toward the interesting end of the table.
+// Decide which species bites. Rarity falls off exponentially; gear,
+// weather, Prism Hour, special bait and an erupting vent all tilt the
+// table toward the interesting end. A gated legendary only enters the
+// pool with its bait, or with its weather AND a Vent Rush together —
+// deliberately harder to force than a single lucky condition.
 export function rollBite(opts, rng) {
-  const { zone, phase, spot, weather, baitLevel, lanternLevel } = opts;
-  const specialBait = opts.specialBait ?? null;   // "golden" | "moon" | null
-  const goldenHour = opts.goldenHour === true;
-  // A gated legendary only enters the pool when its weather is blowing
-  // or its matching special bait is on the hook.
+  const { zone, phase, spot, weather, baitLevel, visorLevel } = opts;
+  const specialBait = opts.specialBait ?? null;
+  const prism = opts.prism === true;
+  const ventRush = opts.ventRush === true;
   const gateOpen = (s) => !s.gate
-    || s.gate.weathers.includes(weather)
-    || s.gate.bait === specialBait;
+    || s.gate.bait === specialBait
+    || (s.gate.weathers.includes(weather) && ventRush);
   const pool = SPECIES.filter(
     (s) => s.zones.includes(zone) && s.phases.includes(phase)
       && s.spots.includes(spot) && gateOpen(s),
@@ -165,19 +179,20 @@ export function rollBite(opts, rng) {
     ? pool
     : SPECIES.filter((s) => s.zones.includes(zone) && gateOpen(s));
   const weights = candidates.map((s) => {
-    let w = Math.pow(0.42, s.rarity);
-    w *= 1 + baitLevel * 0.55 * s.rarity;                    // better bait, rarer guests
-    if (weather === "rain" && s.rarity >= 2) w *= 1.5;       // rain wakes the shy ones
-    if (weather === "breezy" && s.zones.includes("shallows")) w *= 1.25;
-    if (phase === "night") w *= 1 + lanternLevel * 0.3;      // lamp light draws a crowd
-    if (goldenHour && s.rarity >= 2) w *= 1.9;               // honey light, bold fish
-    if (specialBait && s.rarity >= 2) w *= 1.8;              // the good stuff, noticed
-    if (s.gate && s.gate.bait === specialBait) w *= 1.8;     // it came for THIS bait
-    if (s.gate && s.gate.weathers.includes(weather)) w *= 1.4;
+    let w = Math.pow(0.36, s.rarity);
+    w *= 1 + baitLevel * 0.5 * s.rarity;
+    if (weather === "squall" && s.rarity >= 2) w *= 1.5;
+    if (weather === "breeze" && s.zones.includes("shelf")) w *= 1.25;
+    if ((phase === "night" || weather === "steam") && s.rarity >= 1) {
+      w *= 1 + visorLevel * 0.28;
+    }
+    if (prism && s.rarity >= 2) w *= 1.9;
+    if (ventRush && s.rarity >= 1) w *= 2.1;
+    if (specialBait && s.rarity >= 2) w *= 1.7;
+    if (s.gate && s.gate.bait === specialBait) w *= 1.6;
     return w;
   });
-  let total = weights.reduce((a, b) => a + b, 0);
-  let roll = rng() * total;
+  let roll = rng() * weights.reduce((a, b) => a + b, 0);
   for (let i = 0; i < candidates.length; i++) {
     roll -= weights[i];
     if (roll <= 0) return candidates[i];
@@ -185,13 +200,12 @@ export function rollBite(opts, rng) {
   return candidates[candidates.length - 1];
 }
 
-// A caught specimen: weight skewed toward the small end, length derived
-// from weight so the logbook numbers always agree with each other.
+// One caught specimen: weight skewed small, length derived from weight
+// so the logbook numbers always agree with each other.
 export function rollSpecimen(species, rng) {
   const [lo, hi] = species.weightKg;
-  const t = Math.pow(rng(), 1.6);
-  const weight = lo + (hi - lo) * t;
-  const lengthCm = Math.round(14 * Math.cbrt(weight) * species.shape.length * 2.1);
-  const value = Math.max(2, Math.round(weight * species.valuePerKg * (0.9 + rng() * 0.25)));
+  const weight = lo + (hi - lo) * Math.pow(rng(), 1.7);
+  const lengthCm = Math.round(15 * Math.cbrt(weight) * species.shape.length * 2.05);
+  const value = Math.max(3, Math.round(weight * species.valuePerKg * (0.9 + rng() * 0.25)));
   return { weight: Math.round(weight * 10) / 10, lengthCm, value };
 }

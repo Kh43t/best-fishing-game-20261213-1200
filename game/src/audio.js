@@ -1,31 +1,19 @@
-// Lantern Tide — all sound is synthesized with WebAudio: no audio files,
-// no network. A soft pentatonic pad drifts under the bay and changes key
-// with the phase of day; one-shots cover cast, plop, bite, reel and the
-// catch fanfare. Audio only starts after the first user gesture.
+// CALDERA CATCH — every sound is synthesized with WebAudio: no audio
+// files, no network. A bright marimba-ish pad drifts over the lake and
+// changes key with the phase; one-shots cover cast, plop, bite, the
+// reel fight, the vent eruption and the till.
 
 let ctx = null;
 let master = null;
 let muted = false;
-let musicTimer = null;
-let musicStep = 0;
-let intensity = 0; // 0 calm .. 1 full fight
+let phase = "noon";
+let intensity = 0;
+let padTimer = 0;
+let padStep = 0;
 
-const SCALES = {
-  dawn: [261.6, 293.7, 329.6, 392.0, 440.0, 523.3],
-  noon: [293.7, 329.6, 370.0, 440.0, 493.9, 587.3],
-  dusk: [220.0, 261.6, 293.7, 329.6, 392.0, 440.0],
-  night: [196.0, 220.0, 261.6, 293.7, 329.6, 392.0],
-};
-let phase = "dusk";
-
-// One melodic shape per phase, as scale degrees with rests (-1). Dawn
-// climbs, noon dances, dusk sighs downward, night barely breathes.
-const MELODIES = {
-  dawn: { tempo: 540, line: [0, 2, 4, -1, 3, 4, 5, -1, 4, 2, 3, -1, 2, 1, 0, -1] },
-  noon: { tempo: 430, line: [4, 3, 4, 5, 4, 2, 3, -1, 4, 5, 4, 3, 2, 3, 2, -1] },
-  dusk: { tempo: 640, line: [5, 4, 3, -1, 4, 3, 2, -1, 3, 2, 1, 2, 0, -1, -1, -1] },
-  night: { tempo: 820, line: [2, -1, -1, 1, -1, 0, -1, -1, 1, -1, 2, -1, -1, -1, 0, -1] },
-};
+// Pentatonic roots per phase: noon is the brightest, night the lowest.
+const ROOTS = { morning: 261.63, noon: 293.66, afternoon: 246.94, night: 196.0 };
+const SCALE = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
 
 export function initAudio() {
   if (ctx) {
@@ -36,37 +24,38 @@ export function initAudio() {
   if (!AC) return;
   ctx = new AC();
   master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.9;
+  master.gain.value = muted ? 0 : 0.5;
   master.connect(ctx.destination);
-  scheduleMusic();
 }
 
 export function setMuted(value) {
   muted = value;
-  if (master) master.gain.value = muted ? 0 : 0.9;
+  if (master) master.gain.value = muted ? 0 : 0.5;
 }
 export const isMuted = () => muted;
 export function setAudioPhase(next) { phase = next; }
-export function setIntensity(value) { intensity = Math.max(0, Math.min(1, value)); }
+export function setIntensity(value) {
+  intensity = Math.max(0, Math.min(1, value));
+}
 
-function tone({ freq, end, type = "sine", dur = 0.3, gain = 0.15, delay = 0 }) {
-  if (!ctx) return;
+function tone(freq, dur, { type = "sine", gain = 0.16, slideTo = null, delay = 0 } = {}) {
+  if (!ctx || muted) return;
   const t0 = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
-  const amp = ctx.createGain();
+  const env = ctx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t0);
-  if (end) osc.frequency.exponentialRampToValueAtTime(Math.max(30, end), t0 + dur);
-  amp.gain.setValueAtTime(0.0001, t0);
-  amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.02);
-  amp.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(amp).connect(master);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
+  env.gain.setValueAtTime(0.0001, t0);
+  env.gain.exponentialRampToValueAtTime(gain, t0 + 0.015);
+  env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(env).connect(master);
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
 
-function noise({ dur = 0.3, gain = 0.12, filterFreq = 900, delay = 0, sweepTo }) {
-  if (!ctx) return;
+function noiseBurst(dur, { gain = 0.12, freq = 900, delay = 0 } = {}) {
+  if (!ctx || muted) return;
   const t0 = ctx.currentTime + delay;
   const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
   const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -76,136 +65,101 @@ function noise({ dur = 0.3, gain = 0.12, filterFreq = 900, delay = 0, sweepTo })
   src.buffer = buffer;
   const filter = ctx.createBiquadFilter();
   filter.type = "bandpass";
-  filter.frequency.setValueAtTime(filterFreq, t0);
-  if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
-  filter.Q.value = 0.9;
-  const amp = ctx.createGain();
-  amp.gain.setValueAtTime(gain, t0);
-  amp.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(filter).connect(amp).connect(master);
+  filter.frequency.value = freq;
+  const env = ctx.createGain();
+  env.gain.value = gain;
+  src.connect(filter).connect(env).connect(master);
   src.start(t0);
 }
 
-// --- one-shots -----------------------------------------------------------
+// Called once per frame from the game loop; schedules the ambient pad
+// and, during a fight, a heartbeat-ish pulse that tracks tension.
+export function updateAudio(dt) {
+  if (!ctx || muted) return;
+  padTimer -= dt;
+  if (padTimer <= 0) {
+    padTimer = intensity > 0.05 ? 0.42 : 1.7;
+    const root = ROOTS[phase] ?? ROOTS.noon;
+    const note = SCALE[padStep % SCALE.length] * root;
+    padStep += intensity > 0.05 ? 2 : 1;
+    tone(note, intensity > 0.05 ? 0.5 : 2.4, {
+      type: "triangle",
+      gain: intensity > 0.05 ? 0.05 + intensity * 0.05 : 0.045,
+    });
+    if (intensity <= 0.05 && padStep % 4 === 0) {
+      tone(root / 2, 3.2, { type: "sine", gain: 0.05 });
+    }
+  }
+}
 
 export const sfx = {
-  castWhoosh() {
-    // Rod swish over a breath of air, then the line sings out.
-    noise({ dur: 0.4, gain: 0.11, filterFreq: 420, sweepTo: 2100 });
-    noise({ dur: 0.55, gain: 0.045, filterFreq: 2600, sweepTo: 900, delay: 0.08 });
-    tone({ freq: 1180, end: 640, dur: 0.3, gain: 0.028, type: "sine", delay: 0.1 });
+  cast() {
+    noiseBurst(0.28, { gain: 0.07, freq: 1600 });
+    tone(520, 0.3, { type: "sine", gain: 0.05, slideTo: 980 });
   },
   plop() {
-    tone({ freq: 420, end: 120, dur: 0.18, gain: 0.16 });
-    tone({ freq: 840, end: 300, dur: 0.12, gain: 0.05, delay: 0.03 });
-    noise({ dur: 0.22, gain: 0.07, filterFreq: 700 });
-    noise({ dur: 0.4, gain: 0.03, filterFreq: 1600, delay: 0.12 });
+    tone(340, 0.16, { type: "sine", gain: 0.14, slideTo: 120 });
+    noiseBurst(0.12, { gain: 0.06, freq: 700 });
   },
-  ripple() { noise({ dur: 0.35, gain: 0.03, filterFreq: 1400 }); },
+  perfectCast() {
+    tone(880, 0.18, { type: "triangle", gain: 0.1 });
+    tone(1318, 0.26, { type: "triangle", gain: 0.1, delay: 0.09 });
+  },
   bite() {
-    tone({ freq: 1320, dur: 0.14, gain: 0.14, type: "triangle" });
-    tone({ freq: 1760, dur: 0.2, gain: 0.12, type: "triangle", delay: 0.09 });
-    noise({ dur: 0.25, gain: 0.06, filterFreq: 900, sweepTo: 2200 });
+    tone(1174, 0.12, { type: "square", gain: 0.06 });
+    tone(1568, 0.16, { type: "square", gain: 0.06, delay: 0.1 });
   },
-  hookPerfect() {
-    tone({ freq: 880, dur: 0.12, gain: 0.14, type: "triangle" });
-    tone({ freq: 1318, dur: 0.22, gain: 0.14, type: "triangle", delay: 0.08 });
-    tone({ freq: 1760, dur: 0.3, gain: 0.1, type: "sine", delay: 0.16 });
+  hook() {
+    noiseBurst(0.15, { gain: 0.1, freq: 2200 });
+    tone(660, 0.2, { type: "triangle", gain: 0.12, slideTo: 990 });
   },
-  splash(big = false) {
-    // Body of water first, spray second, droplets settling last.
-    noise({ dur: big ? 0.65 : 0.38, gain: big ? 0.17 : 0.09, filterFreq: 520, sweepTo: 1900 });
-    noise({ dur: big ? 0.5 : 0.3, gain: big ? 0.09 : 0.05, filterFreq: 2400, sweepTo: 3600, delay: 0.06 });
-    if (big) tone({ freq: 180, end: 70, dur: 0.4, gain: 0.1, type: "sine" });
+  surge() {
+    tone(196, 0.35, { type: "sawtooth", gain: 0.07, slideTo: 392 });
   },
-  reelClick(tension = 50) {
-    // The drag clicks higher and harder as the line loads up.
-    const load = Math.max(0, Math.min(1, tension / 100));
-    noise({ dur: 0.03, gain: 0.035 + load * 0.05, filterFreq: 2400 + load * 2200 });
-    if (load > 0.78) tone({ freq: 2100 + load * 700, dur: 0.05, gain: 0.03, type: "square" });
+  counter() {
+    tone(784, 0.14, { type: "triangle", gain: 0.12 });
+    tone(1046, 0.2, { type: "triangle", gain: 0.12, delay: 0.08 });
   },
-  legendarySting() {
-    const scale = SCALES[phase] || SCALES.dusk;
-    [0, 4, 5].forEach((deg, i) => {
-      tone({ freq: scale[deg] * 2, dur: 0.7, gain: 0.11, type: "triangle", delay: i * 0.13 });
-      tone({ freq: scale[deg] * 4, dur: 0.5, gain: 0.04, type: "sine", delay: i * 0.13 + 0.04 });
+  snap() {
+    noiseBurst(0.2, { gain: 0.16, freq: 3000 });
+    tone(1400, 0.3, { type: "sine", gain: 0.08, slideTo: 300 });
+  },
+  escape() {
+    tone(587, 0.3, { type: "sine", gain: 0.09, slideTo: 349 });
+  },
+  caught(rarity = 0) {
+    const root = ROOTS[phase] ?? ROOTS.noon;
+    const steps = rarity >= 4 ? [0, 2, 4, 5, 4, 5] : [0, 2, 4, 5];
+    steps.forEach((s, i) => {
+      tone(SCALE[s] * root * 2, 0.34, { type: "triangle", gain: 0.13, delay: i * 0.11 });
     });
-    tone({ freq: scale[0] / 2, dur: 1.1, gain: 0.09, type: "sine" });
+    noiseBurst(0.4, { gain: 0.05, freq: 1200, delay: 0.05 });
   },
-  goldenChime() {
-    tone({ freq: 1568, dur: 0.35, gain: 0.07, type: "sine" });
-    tone({ freq: 2093, dur: 0.45, gain: 0.06, type: "sine", delay: 0.1 });
-    tone({ freq: 2637, dur: 0.55, gain: 0.045, type: "sine", delay: 0.2 });
-  },
-  lineSnap() {
-    tone({ freq: 900, end: 90, dur: 0.35, gain: 0.16, type: "sawtooth" });
-    noise({ dur: 0.2, gain: 0.08, filterFreq: 2000 });
-  },
-  escape() { tone({ freq: 520, end: 240, dur: 0.4, gain: 0.1, type: "triangle" }); },
   coin() {
-    tone({ freq: 1568, dur: 0.1, gain: 0.1, type: "square" });
-    tone({ freq: 2093, dur: 0.22, gain: 0.09, type: "square", delay: 0.07 });
+    tone(1568, 0.1, { type: "square", gain: 0.05 });
+    tone(2093, 0.22, { type: "square", gain: 0.05, delay: 0.07 });
   },
-  buy() { sfx.coin(); tone({ freq: 1046, dur: 0.25, gain: 0.1, type: "triangle", delay: 0.14 }); },
-  denied() { tone({ freq: 196, dur: 0.22, gain: 0.1, type: "square" }); },
-  fanfare(rarity = 0) {
-    // The arpeggio climbs one rung higher for every rarity tier, and
-    // epic-plus catches get a shimmering octave halo on top.
-    const scale = SCALES[phase] || SCALES.dusk;
-    const notes = [0, 2, 4, 5, 4, 5];
-    const count = 3 + Math.min(3, rarity + 1);
-    for (let i = 0; i < count; i++) {
-      tone({
-        freq: scale[notes[i]] * 2, dur: 0.36, gain: 0.13,
-        type: "triangle", delay: i * 0.11,
-      });
-      if (rarity >= 3) {
-        tone({
-          freq: scale[notes[i]] * 4, dur: 0.3, gain: 0.045,
-          type: "sine", delay: i * 0.11 + 0.05,
-        });
-      }
-    }
-    if (rarity >= 4) sfx.legendarySting();
-    noise({ dur: 0.5, gain: 0.05, filterFreq: 900, sweepTo: 2600 });
+  buy() {
+    tone(659, 0.12, { type: "triangle", gain: 0.1 });
+    tone(988, 0.2, { type: "triangle", gain: 0.1, delay: 0.08 });
+  },
+  denied() {
+    tone(220, 0.2, { type: "square", gain: 0.06 });
+    tone(185, 0.26, { type: "square", gain: 0.06, delay: 0.12 });
+  },
+  quest() {
+    [523, 659, 784, 1046].forEach((f, i) => {
+      tone(f, 0.3, { type: "triangle", gain: 0.11, delay: i * 0.1 });
+    });
+  },
+  vent() {
+    noiseBurst(0.9, { gain: 0.1, freq: 500 });
+    tone(98, 0.9, { type: "sine", gain: 0.12, slideTo: 196 });
+    tone(1174, 0.3, { type: "triangle", gain: 0.07, delay: 0.25 });
+  },
+  phaseChange() {
+    const root = ROOTS[phase] ?? ROOTS.noon;
+    tone(root, 1.4, { type: "triangle", gain: 0.07 });
+    tone(root * 1.5, 1.4, { type: "triangle", gain: 0.05, delay: 0.15 });
   },
 };
-
-// --- ambient music -------------------------------------------------------
-// A slow pad chord plus sparse pentatonic plucks. During a fight the
-// plucks come faster and a low pulse joins, driven by setIntensity().
-
-function scheduleMusic() {
-  if (!ctx || musicTimer) return;
-  const tick = () => {
-    if (!ctx) return;
-    const scale = SCALES[phase] || SCALES.dusk;
-    const melody = MELODIES[phase] || MELODIES.dusk;
-    musicStep++;
-    if (musicStep % 16 === 1) {
-      // pad: root + fifth, long and quiet, re-voiced each bar
-      tone({ freq: scale[0] / 2, dur: 5.2, gain: 0.05, type: "triangle" });
-      tone({ freq: scale[3] / 2, dur: 5.2, gain: 0.034, type: "sine", delay: 0.18 });
-      tone({ freq: scale[4] / 2, dur: 5.2, gain: 0.02, type: "sine", delay: 0.36 });
-    }
-    // The phase melody, plucked like a kalimba. A fight hurries the
-    // tempo and fills the rests with answering notes an octave up.
-    const degree = melody.line[(musicStep - 1) % melody.line.length];
-    if (degree >= 0) {
-      tone({ freq: scale[degree], dur: 1.25, gain: 0.052, type: "sine" });
-      tone({ freq: scale[degree] * 2, dur: 0.5, gain: 0.016, type: "triangle" });
-    } else if (intensity > 0.3 && Math.random() < intensity) {
-      const answer = scale[Math.floor(Math.random() * scale.length)];
-      tone({ freq: answer * 2, dur: 0.6, gain: 0.03, type: "sine" });
-    }
-    if (intensity > 0.35 && musicStep % 2 === 0) {
-      tone({ freq: scale[0] / 2, dur: 0.22, gain: 0.055 * intensity, type: "triangle" });
-    }
-    if (intensity > 0.7 && musicStep % 4 === 3) {
-      tone({ freq: scale[3] / 2, dur: 0.18, gain: 0.04, type: "triangle" });
-    }
-    const base = melody.tempo * (1 - intensity * 0.42);
-    musicTimer = setTimeout(tick, base + Math.random() * 90);
-  };
-  tick();
-}
